@@ -186,7 +186,7 @@ public class PhysicsObject implements IPhysicsEntity {
 
         // Note how this is last.
         if (world.isRemote) {
-            this.shipRenderer = new PhysObjectRenderManager(this, referenceBlockPos);
+            this.shipRenderer = new PhysObjectRenderManager(this, this.referenceBlockPos);
             this.transformInterpolator = new SimpleEMATransformInterpolator(initial.getShipTransform(), initial.getShipBB(), .5);
         }
         else {
@@ -200,10 +200,10 @@ public class PhysicsObject implements IPhysicsEntity {
 
     void onTick() {
         if (!this.world.isRemote) {
-            final boolean forceToUseShipDataTransformLocalCopy = this.forceToUseShipDataTransform;
+            boolean forceToUseShipDataTransformLocalCopy = this.forceToUseShipDataTransform;
             this.forceToUseShipDataTransform = false;
             if (forceToUseShipDataTransformLocalCopy && this.shipData.entityAttachment == null) {
-                final ShipTransform forcedTransform = shipData.getShipTransform();
+                ShipTransform forcedTransform = this.shipData.getShipTransform();
 
                 // This is BAD! Race condition! But I don't think this will cause any problems (I hope).
                 this.getShipTransformationManager().setPrevPhysicsTransform(forcedTransform);
@@ -240,8 +240,8 @@ public class PhysicsObject implements IPhysicsEntity {
             this.getShipTransformationManager().updateShipTransform(physicsTransform);
             this.getShipTransformationManager().updateShipBoundingBox();
             // Copy the current and prev transforms into ShipData
-            this.getShipData().setShipTransform(getShipTransformationManager().getCurrentTickTransform());
-            this.getShipData().setPrevTickShipTransform(getShipTransformationManager().getPrevTickTransform());
+            this.getShipData().setShipTransform(this.getShipTransformationManager().getCurrentTickTransform());
+            this.getShipData().setPrevTickShipTransform(this.getShipTransformationManager().getPrevTickTransform());
 
             this.physicsReady = this.physicsCollideWith.onUpdate(this.world, this.getPhysicsTransformAABB());
         }
@@ -303,17 +303,17 @@ public class PhysicsObject implements IPhysicsEntity {
     // ===== Keep track of all Node Processors in a concurrent Set =====
     public void onSetTileEntity(BlockPos pos, TileEntity tileentity) {
         if (tileentity instanceof IPhysicsBlockController) {
-            physicsControllers.add((IPhysicsBlockController) tileentity);
+            this.physicsControllers.add((IPhysicsBlockController) tileentity);
         }
     }
 
     public void onRemoveTileEntity(BlockPos pos) {
-        physicsControllers.removeIf(next -> next.getNodePos().equals(pos));
+        this.physicsControllers.removeIf(next -> next.getNodePos().equals(pos));
     }
 
     // Do not allow anything external to modify the physics controllers Set.
     public Set<IPhysicsBlockController> getPhysicsControllersInShip() {
-        return physicsControllersImmutable;
+        return this.physicsControllersImmutable;
     }
 
     @Override
@@ -398,11 +398,11 @@ public class PhysicsObject implements IPhysicsEntity {
      * deconstruct back to the world.
      */
     public boolean shouldShipBeDestroyed() {
-        if (getBlockPositions().isEmpty()) {
+        if (this.getBlockPositions().isEmpty()) {
             return true;
         }
         if (this.deconstructState.deconstructShip) {
-            if (this.deconstructState.mustBeAlignedBeforeDeconstruct && !isShipAlignedToWorld()) return false;
+            if (this.deconstructState.mustBeAlignedBeforeDeconstruct && !this.isShipAlignedToWorld()) return false;
             if (this.deconstructState.copyBlocks) {
                 ShipTransform transform = this.getShipTransformationManager().getCurrentTickTransform();
                 BlockPos centerDifference = new BlockPos(
@@ -426,7 +426,7 @@ public class PhysicsObject implements IPhysicsEntity {
 
     public boolean isShipAlignedToWorld() {
         // The quaternion with the ship's orientation
-        Quaterniondc shipQuat = getShipTransformationManager().getCurrentTickTransform().rotationQuaternion(TransformType.SUBSPACE_TO_GLOBAL);
+        Quaterniondc shipQuat = this.getShipTransformationManager().getCurrentTickTransform().rotationQuaternion(TransformType.SUBSPACE_TO_GLOBAL);
 
         // Only allow a ship to be deconstructed if the angle between the grid and its orientation is less than half a degree.
         return Math.toDegrees(shipQuat.angle()) < 2;
@@ -541,7 +541,7 @@ public class PhysicsObject implements IPhysicsEntity {
         //clients keep colliding with the ship until its static world blocks have arrived,
         //so entities remain at their last world-space position during teardown
         List<EntityPlayerMP> watchersCopy = List.copyOf(this.getWatchingPlayers());
-        for (ChunkPos chunkPos : getChunkClaim()) {
+        for (ChunkPos chunkPos : this.getChunkClaim()) {
             SPacketUnloadChunk unloadPacket = new SPacketUnloadChunk(chunkPos.x, chunkPos.z);
             for (EntityPlayerMP watchingPlayer : watchersCopy) {
                 watchingPlayer.connection.sendPacket(unloadPacket);
@@ -561,6 +561,7 @@ public class PhysicsObject implements IPhysicsEntity {
     @Override
     @NotNull
     public Vec3d rotateVector(@NotNull Vec3d vector, @NotNull TransformType transformType) {
+        if (this.world.isRemote) return this.shipTransformationManager.getRenderTransform().rotate(vector, transformType);
         IShipWorld shipWorld = this.world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
         if (shipWorld != null && shipWorld.getManager() instanceof WorldServerShipManager manager && manager.isPhysicsThread()) {
             return this.shipTransformationManager.getCurrentPhysicsTransform().rotate(vector, transformType);
@@ -571,12 +572,14 @@ public class PhysicsObject implements IPhysicsEntity {
     @Override
     @NotNull
     public Vec3d transformVector(@NotNull Vec3d vector, @NotNull TransformType transformType) {
+        if (this.world.isRemote) return this.shipTransformationManager.getRenderTransform().transform(vector, transformType);
         IShipWorld shipWorld = this.world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
         if (shipWorld != null && shipWorld.getManager() instanceof WorldServerShipManager manager && manager.isPhysicsThread()) {
             return this.shipTransformationManager.getCurrentPhysicsTransform().transform(vector, transformType);
         }
         return this.shipTransformationManager.getCurrentTickTransform().transform(vector, transformType);
     }
+
     // endregion
 
     /**
@@ -585,15 +588,15 @@ public class PhysicsObject implements IPhysicsEntity {
      * @see ClaimedChunkCacheController#getChunkAt(int, int)
      */
     public Chunk getChunkAt(int chunkX, int chunkZ) {
-        return claimedChunkCache.getChunkAt(chunkX, chunkZ);
+        return this.claimedChunkCache.getChunkAt(chunkX, chunkZ);
     }
 
     public AxisAlignedBB getShipBoundingBox() {
-        return getShipData().getShipBB();
+        return this.getShipData().getShipBB();
     }
 
     public void setShipBoundingBox(AxisAlignedBB shipBoundingBox) {
-        getShipData().setShipBB(shipBoundingBox);
+        this.getShipData().setShipBB(shipBoundingBox);
     }
 
     public void unload() {
@@ -605,20 +608,20 @@ public class PhysicsObject implements IPhysicsEntity {
             if (draggable != null) EntityDraggable.clearUnloadedShipTracking(draggable, this.shipData.getUuid());
         }
         this.maintenanceProviders.clear();
-        watchingPlayers.clear();
+        this.watchingPlayers.clear();
         this.physicsCollideWith.close();
         if (!this.getWorld().isRemote) {
             ChunkProviderServer provider = (ChunkProviderServer) this.getWorld().getChunkProvider();
-            for (ChunkPos chunkPos : getChunkClaim()) {
-                provider.queueUnload(claimedChunkCache.getChunkAt(chunkPos.x, chunkPos.z));
+            for (ChunkPos chunkPos : this.getChunkClaim()) {
+                provider.queueUnload(this.claimedChunkCache.getChunkAt(chunkPos.x, chunkPos.z));
             }
         }
         else {
             ChunkProviderClient provider = (ChunkProviderClient) this.getWorld().getChunkProvider();
-            for (ChunkPos chunkPos : getChunkClaim()) {
+            for (ChunkPos chunkPos : this.getChunkClaim()) {
                 provider.unloadChunk(chunkPos.x, chunkPos.z);
             }
-            getShipRenderer().killRenderers();
+            this.getShipRenderer().killRenderers();
         }
     }
 
@@ -628,19 +631,19 @@ public class PhysicsObject implements IPhysicsEntity {
      */
     @SideOnly(Side.CLIENT)
     public void updateChunk(@Nonnull Chunk chunk) {
-        if (!getChunkClaim().containsChunk(chunk.x, chunk.z)) {
-            throw new IllegalStateException("Ship " + getShipData() + " does not contain chunk " + chunk);
+        if (!this.getChunkClaim().containsChunk(chunk.x, chunk.z)) {
+            throw new IllegalStateException("Ship " + this.getShipData() + " does not contain chunk " + chunk);
         }
-        if (claimedChunkCache == null) {
-            throw new IllegalStateException("Claimed chunk cache was null for ship " + getShipData());
+        if (this.claimedChunkCache == null) {
+            throw new IllegalStateException("Claimed chunk cache was null for ship " + this.getShipData());
         }
-        if (shipRenderer == null) {
-            throw new IllegalStateException("Ship renderer was null for ship " + getShipData());
+        if (this.shipRenderer == null) {
+            throw new IllegalStateException("Ship renderer was null for ship " + this.getShipData());
         }
-        claimedChunkCache.updateChunk(chunk);
+        this.claimedChunkCache.updateChunk(chunk);
         this.waterVolume.markDirty();
         MinecraftForge.EVENT_BUS.post(new ShipBlockDataLoadEvent(this.world, this.getBlockPositions(), chunk));
-        shipRenderer.updateChunk(chunk);
+        this.shipRenderer.updateChunk(chunk);
     }
 
     public enum DeconstructState {
@@ -652,22 +655,22 @@ public class PhysicsObject implements IPhysicsEntity {
         private final boolean copyBlocks;
         private final boolean mustBeAlignedBeforeDeconstruct;
 
-        DeconstructState(final boolean deconstructShip, final boolean copyBlocks, final boolean mustBeAlignedBeforeDeconstruct) {
+        DeconstructState(boolean deconstructShip, boolean copyBlocks, boolean mustBeAlignedBeforeDeconstruct) {
             this.deconstructShip = deconstructShip;
             this.copyBlocks = copyBlocks;
             this.mustBeAlignedBeforeDeconstruct = mustBeAlignedBeforeDeconstruct;
         }
 
         public boolean isDeconstructShip() {
-            return deconstructShip;
+            return this.deconstructShip;
         }
 
         public boolean isCopyBlocks() {
-            return copyBlocks;
+            return this.copyBlocks;
         }
 
         public boolean isMustBeAlignedBeforeDeconstruct() {
-            return mustBeAlignedBeforeDeconstruct;
+            return this.mustBeAlignedBeforeDeconstruct;
         }
     }
 
@@ -677,7 +680,7 @@ public class PhysicsObject implements IPhysicsEntity {
 
     @Nullable
     public AxisAlignedBB getPhysicsTransformAABB(@Nonnull ShipTransform transform) {
-        AxisAlignedBB subspaceBB = getBlockPositions().makeAABB();
+        AxisAlignedBB subspaceBB = this.getBlockPositions().makeAABB();
         if (subspaceBB == null) {
             // The aabbMaker didn't know what the aabb was, just don't update the aabb for now.
             return null;
@@ -706,7 +709,7 @@ public class PhysicsObject implements IPhysicsEntity {
     @SuppressWarnings("unused") // This is used by vs-control >.<
     @Nullable
     public TileEntity getShipTile(@Nonnull BlockPos pos) {
-        Chunk chunk = claimedChunkCache.getChunkAt(pos.getX() >> 4, pos.getZ() >> 4);
+        Chunk chunk = this.claimedChunkCache.getChunkAt(pos.getX() >> 4, pos.getZ() >> 4);
         if (chunk != null) {
             return chunk.getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK);
         } else {
@@ -715,35 +718,35 @@ public class PhysicsObject implements IPhysicsEntity {
     }
 
     public List<EntityPlayerMP> getWatchingPlayers() {
-        return watchingPlayers;
+        return this.watchingPlayers;
     }
 
     public PhysObjectRenderManager getShipRenderer() {
-        return shipRenderer;
+        return this.shipRenderer;
     }
 
     public BlockPos getReferenceBlockPos() {
-        return referenceBlockPos;
+        return this.referenceBlockPos;
     }
 
     public ShipTransformationManager getShipTransformationManager() {
-        return shipTransformationManager;
+        return this.shipTransformationManager;
     }
 
     public PhysicsCalculations getPhysicsCalculations() {
-        return physicsCalculations;
+        return this.physicsCalculations;
     }
 
     public BlockSectionList getPhysicsCollideWith() {
-        return physicsCollideWith;
+        return this.physicsCollideWith;
     }
 
     public ClaimedChunkCacheController getClaimedChunkCache() {
-        return claimedChunkCache;
+        return this.claimedChunkCache;
     }
 
     public World getWorld() {
-        return world;
+        return this.world;
     }
 
     public ShipData getShipData() {
@@ -751,7 +754,7 @@ public class PhysicsObject implements IPhysicsEntity {
     }
 
     public ITransformInterpolator getTransformInterpolator() {
-        return transformInterpolator;
+        return this.transformInterpolator;
     }
 
     public boolean isShipAligningToGrid() {
@@ -764,7 +767,7 @@ public class PhysicsObject implements IPhysicsEntity {
 
     @Nonnull
     public DeconstructState getDeconstructState() {
-        return deconstructState;
+        return this.deconstructState;
     }
 
     public void setDeconstructState(@Nonnull DeconstructState deconstructState) {
@@ -776,7 +779,7 @@ public class PhysicsObject implements IPhysicsEntity {
     }
 
     public int getTicksSinceShipTeleport() {
-        return ticksSinceShipTeleport;
+        return this.ticksSinceShipTeleport;
     }
 
     public void setTicksSinceShipTeleport(int ticksSinceShipTeleport) {
@@ -784,31 +787,31 @@ public class PhysicsObject implements IPhysicsEntity {
     }
 
     public VSChunkClaim getChunkClaim() {
-        return shipData.getChunkClaim();
+        return this.shipData.getChunkClaim();
     }
 
     public UUID getUuid() {
-        return shipData.getUuid();
+        return this.shipData.getUuid();
     }
 
     public ShipTransform getShipTransform() {
-        return shipData.getShipTransform();
+        return this.shipData.getShipTransform();
     }
 
     public ShipTransform getPrevTickShipTransform() {
-        return shipData.getPrevTickShipTransform();
+        return this.shipData.getPrevTickShipTransform();
     }
 
     public AxisAlignedBB getShipBB() {
-        return shipData.getShipBB();
+        return this.shipData.getShipBB();
     }
 
     public ShipPhysicsData getPhysicsData() {
-        return shipData.getPhysicsData();
+        return this.shipData.getPhysicsData();
     }
 
     public ShipInertiaData getInertiaData() {
-        return shipData.getInertiaData();
+        return this.shipData.getInertiaData();
     }
 
     public ShipWaterVolume getWaterVolume() {
@@ -816,7 +819,7 @@ public class PhysicsObject implements IPhysicsEntity {
     }
 
     public IBlockPosSetAABB getBlockPositions() {
-        return shipData.getBlockPositions();
+        return this.shipData.getBlockPositions();
     }
 
     public boolean isPhysicsEnabled() {

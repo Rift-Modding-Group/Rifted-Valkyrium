@@ -13,8 +13,8 @@ import org.jetbrains.annotations.NotNull;
 public interface IPhysicsEntity {
 	/**
 	 * Rotates a direction between world and ship space, without translating it.
-	 * Uses the current simulation-step pose on the ship's physics thread, including force
-	 * callbacks, and the game-tick pose on other threads.
+	 * Uses the client's currently prepared render pose, the simulation-step pose on the
+	 * server physics thread (including force callbacks), and the game-tick pose otherwise.
 	 *
 	 * @param vector direction to rotate
 	 * @param transformType direction of the coordinate conversion
