@@ -30,6 +30,7 @@ import org.joml.Vector3dc;
 import org.valkyrienskies.mod.client.render.PhysObjectRenderManager;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
+import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.config.VSConfig;
@@ -504,12 +505,9 @@ public class PhysicsObject implements IPhysicsEntity {
                     entity.lastTickPosY = deconstructedPosition.y;
                     entity.lastTickPosZ = deconstructedPosition.z;
 
-                    draggable.setLastTouchedShip(null);
-                    draggable.setTicksSinceTouchedShip(VSConfig.ticksToStickToShip);
-                    draggable.setTicksPartOfGround(0);
-                    draggable.setAddedLinearVelocity(new Vector3d());
-                    draggable.setAddedYawVelocity(0D);
-                    draggable.clearPendingShipPosition();
+                    IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+                    if (anchor != null) anchor.clearAnchorMountData();
+                    EntityDraggable.clearShipTracking(entity);
 
                     if (entity instanceof EntityPlayerMP player) {
                         player.connection.setPlayerLocation(

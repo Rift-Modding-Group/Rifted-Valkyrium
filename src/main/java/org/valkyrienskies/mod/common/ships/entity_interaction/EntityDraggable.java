@@ -10,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.projectile.EntityFireball;
 import net.minecraft.util.Tuple;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -21,6 +22,7 @@ import org.joml.Vector3dc;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.VSWorldDataCapability;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ShipLocalEntityMovementData;
 import org.valkyrienskies.mod.common.config.VSConfig;
@@ -333,8 +335,18 @@ public class EntityDraggable {
         boolean anchoredToShip = anchoredMount != null && (wasAnchored || anchoredMount.tryAnchorMount(entity));
         ShipLocalEntityMovementData shipLocalMovementData = draggable.getShipLocalMovementData();
         // Fixed seats retain ship-local facing; their riders' camera and look transforms supply ship rotation.
-        if (anchoredToShip && shipLocalMovementData != null) shipLocalMovementData.clear();
-        if (entity.world.isRemote && shipLocalMovementData != null && shipLocalMovementData.isActive()) {
+        if (anchoredToShip && shipLocalMovementData != null && shipLocalMovementData.isActive()) {
+            if (entity.world.isRemote && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())) {
+                shipLocalMovementData.advance();
+                Vector3d localPosition = shipLocalMovementData.getRelativePosition(1D);
+                anchoredMount.setAnchorMountData(
+                        new Vec3d(localPosition.x, localPosition.y, localPosition.z),
+                        new BlockPos(localPosition.x, localPosition.y, localPosition.z)
+                );
+            }
+            else shipLocalMovementData.clear();
+        }
+        if (!anchoredToShip && entity.world.isRemote && shipLocalMovementData != null && shipLocalMovementData.isActive()) {
             if (entity.isRiding() || entity.canPassengerSteer()) {
                 shipLocalMovementData.clear();
             }
@@ -363,11 +375,11 @@ public class EntityDraggable {
                 entity.rotationYaw = oldYaw + MathHelper.wrapDegrees((float) (worldYaw - oldYaw));
                 entity.rotationPitch = (float) shipLocalMovementData.getPitch(1D);
                 double worldHeadYaw = shipLocalMovementData.getWorldHeadYaw(currentShipTransform, 1D);
-                entity.setRotationYawHead(oldHeadYaw + MathHelper.wrapDegrees((float) (worldHeadYaw - oldHeadYaw)));
                 entity.onGround = shipLocalMovementData.isOnGround();
                 float yawMovement = MathHelper.wrapDegrees(entity.rotationYaw - oldYaw);
 
                 if (entity instanceof EntityLivingBase livingEntity) {
+                    livingEntity.rotationYawHead = oldHeadYaw + MathHelper.wrapDegrees((float) (worldHeadYaw - oldHeadYaw));
                     Vector3d relativeMovement = shipLocalMovementData.getRelativeMovement();
                     if (livingEntity instanceof EntityLiving && relativeMovement.x * relativeMovement.x + relativeMovement.z * relativeMovement.z > 2.5E-7D) {
                         livingEntity.renderYawOffset = entity.rotationYaw;
@@ -443,15 +455,16 @@ public class EntityDraggable {
                     entity.prevPosY = previousGlobalMountPosition.y;
                     entity.prevPosZ = previousGlobalMountPosition.z;
                 }
-                entity.lastTickPosX = previousGlobalMountPosition.x;
-                entity.lastTickPosY = previousGlobalMountPosition.y;
-                entity.lastTickPosZ = previousGlobalMountPosition.z;
-
-                entity.motionX = 0D;
-                entity.motionY = 0D;
-                entity.motionZ = 0D;
-                entity.fallDistance = 0F;
-                entity.onGround = true;
+                if (!ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())) {
+                    entity.lastTickPosX = previousGlobalMountPosition.x;
+                    entity.lastTickPosY = previousGlobalMountPosition.y;
+                    entity.lastTickPosZ = previousGlobalMountPosition.z;
+                    entity.motionX = 0D;
+                    entity.motionY = 0D;
+                    entity.motionZ = 0D;
+                    entity.fallDistance = 0F;
+                    entity.onGround = true;
+                }
 
                 updatePassengersAfterCarrierMovement(entity, 0F);
 
@@ -632,10 +645,10 @@ public class EntityDraggable {
         double addedYawVelocity = draggable.getAddedYawVelocity();
         float appliedYawMovement = 0F;
         if (addedYawVelocity != 0) {
-            entity.setRotationYawHead((float) (entity.getRotationYawHead() + addedYawVelocity));
             entity.rotationYaw += (float) addedYawVelocity;
             appliedYawMovement = (float) addedYawVelocity;
             if (entity instanceof EntityLivingBase livingEntity) {
+                livingEntity.rotationYawHead += appliedYawMovement;
                 livingEntity.renderYawOffset += appliedYawMovement;
             }
         }
@@ -651,8 +664,8 @@ public class EntityDraggable {
     private static void updatePassengersAfterCarrierMovement(@NotNull Entity carrier, float yawMovement) {
         for (Entity passenger : carrier.getPassengers()) {
             passenger.rotationYaw += yawMovement;
-            passenger.setRotationYawHead(passenger.getRotationYawHead() + yawMovement);
             if (passenger instanceof EntityLivingBase livingPassenger) {
+                livingPassenger.rotationYawHead += yawMovement;
                 livingPassenger.renderYawOffset += yawMovement;
             }
             EntityShipMountData mountData = ValkyrienUtils.getMountedShipAndPos(passenger);

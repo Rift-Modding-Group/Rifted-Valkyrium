@@ -162,18 +162,21 @@ public class ValkyrienSkiesMod {
         registerNetworks(event);
 
 		VSCapabilityRegistry.registerCapabilities();
+
+        //events for mod compat
         if (Loader.isModLoaded("locks")) MinecraftForge.EVENT_BUS.register(LocksCompat.class);
         if (Loader.isModLoaded("malisiscore")) MinecraftForge.EVENT_BUS.register(MalisisCoreCompat.class);
         if (Loader.isModLoaded("fluidlogged_api")) MinecraftForge.EVENT_BUS.register(FluidloggedAPICompat.class);
         if (Loader.isModLoaded("fairylights")) MinecraftForge.EVENT_BUS.register(FairyLightsCompat.class);
         if (Loader.isModLoaded("securitycraft")) MinecraftForge.EVENT_BUS.register(SecurityCraftCompat.class);
+
         proxy.preInit(event);
 
         LOGGER.debug("Initializing the Rifted Valkyrium API.");
         RiftedValkyriumAPI.registerProvider(new RiftedValkyriumAPIProvider());
 
         //default entity align w ship registry, includes mod compat stuff
-        RiftedValkyriumAPI.setEntityAlignWithShip(EntityArmorStand.class);
+        RiftedValkyriumAPI.setEntityAlignWithShip(EntityArmorStand.class, true);
         RiftedValkyriumAPI.setEntityAlignWithShip(EntityLeashKnot.class);
         if (Loader.isModLoaded("cfm")) RiftedValkyriumAPI.setEntityAlignWithShip(EntitySeat.class);
         if (Loader.isModLoaded("rustic")) RiftedValkyriumAPI.setEntityAlignWithShip(BlockChair.EntityChair.class);

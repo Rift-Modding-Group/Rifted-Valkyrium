@@ -27,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.ships.pathfinding.ShipPath;
 import org.valkyrienskies.mod.common.ships.pathfinding.ShipPathfinder;
@@ -134,6 +135,22 @@ public class MixinEntityLivingBase {
             EntityDraggable.copyShipTracking((EntityLivingBase) (Object) this, spawnedEntity);
         }
         return original.call(world, spawnedEntity);
+    }
+
+    @WrapOperation(method = "onLivingUpdate", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/entity/EntityLivingBase;collideWithNearbyEntities()V"))
+    private void collideWithWorldEntities(@NotNull EntityLivingBase entity, @NotNull Operation<Void> original) {
+        if (!entity.world.isRemote && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())) {
+            IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            if (anchor != null && anchor.isTickingInShipSpace()) {
+                PhysicsObject ship = ValkyrienUtils.getPhysoManagingBlock(entity.world, anchor.getLocalAnchorBlock()).orElse(null);
+                if (ship != null) {
+                    ImplCapabilityShipAnchoredMount.collideInWorldSpace(entity, ship, anchor, () -> original.call(entity));
+                    return;
+                }
+            }
+        }
+        original.call(entity);
     }
 
     @Inject(method = "onLivingUpdate", at = @At("HEAD"))

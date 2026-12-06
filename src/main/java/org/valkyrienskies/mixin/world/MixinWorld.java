@@ -22,6 +22,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
+import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.config.VSConfig.ExplosionMode;
@@ -86,6 +88,27 @@ public abstract class MixinWorld {
         shipWorld.setManager(managerSupplier.apply(world));
     }
     //-----legacy stuff ends here-----
+
+    @WrapOperation(
+            method = "updateEntityWithOptionalForce",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/entity/Entity;onUpdate()V"
+            )
+    )
+    private void tickAlignedEntityInShipSpace(@NotNull Entity entity, @NotNull Operation<Void> original) {
+        if (!entity.world.isRemote && !entity.isRiding() && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())) {
+            IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            if (anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity))) {
+                PhysicsObject ship = ValkyrienUtils.getPhysoManagingBlock(entity.world, anchor.getLocalAnchorBlock()).orElse(null);
+                if (ship != null) {
+                    ImplCapabilityShipAnchoredMount.tickAlignedEntity(entity, ship, anchor, () -> original.call(entity));
+                    return;
+                }
+            }
+        }
+        original.call(entity);
+    }
 
     private static boolean isBoundingBoxTooLarge(AxisAlignedBB alignedBB) {
         if ((alignedBB.maxX - alignedBB.minX) * (alignedBB.maxY - alignedBB.minY) * (alignedBB.maxZ
@@ -266,7 +289,9 @@ public abstract class MixinWorld {
                 .getShipTransformationManager()
                 .getCurrentTickTransform(),
                 TransformType.SUBSPACE_TO_GLOBAL);
-            boundingBox = poly.getEnclosedAABB().shrink(.3D);
+            boundingBox = poly.getEnclosedAABB();
+            IShipAnchoredMount anchor = entityIn == null ? null : entityIn.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            if (anchor == null || !anchor.isTickingInShipSpace()) boundingBox = boundingBox.shrink(.3D);
 
             if (isBoundingBoxTooLarge(boundingBox)) {
                 new Exception("Tried getting entities from giant bounding box of " + boundingBox)
@@ -432,10 +457,24 @@ public abstract class MixinWorld {
             @Local(argsOnly = true) @Nullable Entity movingEntity
     ) {
         AxisAlignedBB collisionBox = original.call(collisionEntity);
+        if (collisionBox != null && movingEntity != null) {
+            IShipAnchoredMount anchor = movingEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            if (anchor != null && anchor.isTickingInShipSpace()) {
+                return ImplCapabilityShipAnchoredMount.getCollisionBoxInShipSpace(collisionBox, movingEntity, collisionEntity);
+            }
+        }
         if (collisionBox == null || movingEntity == null || !(collisionEntity instanceof EntityBoat) || EntityDraggable.getActiveShip(collisionEntity) == null) {
             return collisionBox;
         }
 
         return EntityCollisionInjector.getBoatCollisionBox(collisionBox, movingEntity.getEntityBoundingBox());
     }
+    @Nullable
+    @WrapOperation(method = "getCollisionBoxes(Lnet/minecraft/entity/Entity;Lnet/minecraft/util/math/AxisAlignedBB;)Ljava/util/List;",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;getCollisionBox(Lnet/minecraft/entity/Entity;)Lnet/minecraft/util/math/AxisAlignedBB;"))
+    private AxisAlignedBB getShipLocalEntityCollisionBox(@NotNull Entity movingEntity, @NotNull Entity collisionEntity,
+                                                        @NotNull Operation<AxisAlignedBB> original) {
+        return ImplCapabilityShipAnchoredMount.getCollisionBoxInShipSpace(original.call(movingEntity, collisionEntity), movingEntity, collisionEntity);
+    }
+
 }

@@ -115,7 +115,7 @@ public final class ValkyrienUtils {
     @Nullable
     public static BlockPos getShipAnchoredPosition(Entity entity) {
         IShipAnchoredMount mount = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        if (mount == null || !mount.isAnchoredToShip() && !mount.tryAnchorMount(entity)) return null;
+        if (mount == null || mount.isTickingInShipSpace() || !mount.isAnchoredToShip() && !mount.tryAnchorMount(entity)) return null;
         return mount.getLocalAnchorBlock();
     }
 
@@ -136,6 +136,7 @@ public final class ValkyrienUtils {
     public static EntityShipMountData getMountedShipAndPos(Entity entity) {
         if (!entity.isRiding() && ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())) {
             IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            if (anchor != null && anchor.isTickingInShipSpace()) return new EntityShipMountData();
             if (anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity))) {
                 Optional<PhysicsObject> ship = getPhysoManagingBlock(entity.world, anchor.getLocalAnchorBlock());
                 if (ship.isPresent()) return new EntityShipMountData(ship.get(), anchor.getLocalMountPos());

@@ -424,7 +424,7 @@ public abstract class MixinEntity {
         Entity thisEntity = (Entity) ((Object) this);
 
         IShipAnchoredMount mount = thisEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        if (mount == null) return;
+        if (mount == null || mount.isTickingInShipSpace()) return;
         if (!mount.isAnchoredToShip() && !mount.tryAnchorMount(thisEntity)) return;
 
         Optional<PhysicsObject> mountedShip = ValkyrienUtils.getPhysoManagingBlock(thisEntity.world, mount.getLocalAnchorBlock());

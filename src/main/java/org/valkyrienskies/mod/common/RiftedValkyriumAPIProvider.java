@@ -120,7 +120,12 @@ public class RiftedValkyriumAPIProvider implements RiftedValkyriumAPI.Provider {
 
     @Override
     public void setEntityAlignWithShip(Class<? extends Entity> entityClass) {
-        ImplCapabilityShipAnchoredMount.registerAlignedEntity(entityClass);
+        this.setEntityAlignWithShip(entityClass, false);
+    }
+
+    @Override
+    public void setEntityAlignWithShip(Class<? extends Entity> entityClass, boolean allowCollisionsAndGravity) {
+        ImplCapabilityShipAnchoredMount.registerAlignedEntity(entityClass, allowCollisionsAndGravity);
     }
 
     @Override

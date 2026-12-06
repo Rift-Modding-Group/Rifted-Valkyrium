@@ -24,6 +24,9 @@ import net.minecraftforge.common.MinecraftForge;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.jspecify.annotations.NonNull;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
+import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
+import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.physics.BlockPhysicsDetails;
 import org.valkyrienskies.mod.common.ships.QueryableShipData;
@@ -34,6 +37,7 @@ import org.valkyrienskies.mod.common.ships.block_relocation.BlockRelocation;
 import org.valkyrienskies.mod.common.ships.block_relocation.IRelocationAwareTile;
 import org.valkyrienskies.mod.common.ships.block_relocation.SpatialDetector;
 import org.valkyrienskies.mod.common.ships.entity_interaction.ShipEntityUnloading;
+import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.physics_data.BasicCenterOfMassProvider;
 import org.valkyrienskies.mod.common.ships.physics_data.IPhysicsObjectCenterOfMassProvider;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
@@ -491,13 +495,22 @@ public class WorldServerShipManager implements IPhysObjectWorld {
             // Add shipData to the ShipData storage
             QueryableShipData.get(this.world).addShip(toSpawn);
 
-            // Finally, instantiate the PhysicsObject representation of this ShipData
+            // Instantiate the PhysicsObject representation of this ShipData
             PhysicsObject physicsObject = new PhysicsObject(this.world, toSpawn);
             this.loadedShips.put(toSpawn.getUuid(), physicsObject);
 
             restoreCapabilities.run();
-            BlockRelocation.relocatePlayerBeds(this.world,
-                    position -> detectedPositions.contains(position.toLong()), centerDifference);
+            BlockRelocation.relocatePlayerBeds(this.world,position -> detectedPositions.contains(position.toLong()), centerDifference);
+
+            // Anchor aligned entities whose supporting block was copied into the ship.
+            for (Entity entity : this.world.loadedEntityList) {
+                if (entity.isDead || entity.isRiding() || !ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())) continue;
+                IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+                if (anchor == null || anchor.isAnchoredToShip()) continue;
+                BlockPos supportingBlock = new BlockPos(entity.posX, entity.getEntityBoundingBox().minY - 0.2D, entity.posZ);
+                if (!detectedPositions.contains(supportingBlock.toLong())) continue;
+                if (EntityDraggable.startTrackingShip(entity, toSpawn)) anchor.tryAnchorMount(entity);
+            }
         }
         this.spawnQueue.clear();
     }

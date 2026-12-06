@@ -3,6 +3,7 @@ package org.valkyrienskies.mod.common.network;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.network.PacketBuffer;
@@ -45,6 +46,7 @@ public class MessageEntityShipMovement implements IMessage {
     public static final int VELOCITY = 1 << 2;
     public static final int HEAD_ROTATION = 1 << 3;
     public static final int VELOCITY_UPDATE = 1 << 4;
+    public static final int ALIGNED = 1 << 5;
     public static final int ALL_COMPONENTS = POSITION | ROTATION | VELOCITY | HEAD_ROTATION;
 
     private int entityId;
@@ -122,6 +124,7 @@ public class MessageEntityShipMovement implements IMessage {
         IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
         boolean alignedEntity = ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())
                 && anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity));
+        if (alignedEntity) this.componentMask |= ALIGNED;
         if (this.hasComponent(POSITION)) {
             Vector3d localPosition = new Vector3d(entity.posX, entity.posY, entity.posZ);
             shipTransform.transformPosition(localPosition, TransformType.GLOBAL_TO_SUBSPACE);
@@ -315,7 +318,15 @@ public class MessageEntityShipMovement implements IMessage {
 
                     ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
                     if (message.componentMask == 0) {
-                        EntityDraggable.clearShipTracking(entity);
+                        IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+                        ShipData previousShip = draggable.getLastTouchedShip();
+                        if (anchor != null && anchor.isAnchoredToShip() && previousShip != null) {
+                            ImplCapabilityShipAnchoredMount.detachEntity(entity, anchor, previousShip.getShipTransform());
+                        }
+                        else {
+                            if (anchor != null) anchor.clearAnchorMountData();
+                            EntityDraggable.clearShipTracking(entity);
+                        }
                         return;
                     }
 
@@ -327,14 +338,35 @@ public class MessageEntityShipMovement implements IMessage {
                             ? indexedShip.map(ShipData::getShipTransform).orElse(null)
                             : physicsObject.getShipTransformationManager().getCurrentTickTransform();
 
-                    if (!entity.isRiding() && ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())) {
+                    IShipAnchoredMount previousAnchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+                    if (!message.hasComponent(ALIGNED) && previousAnchor != null && previousAnchor.isAnchoredToShip() && shipTransform != null) {
+                        ImplCapabilityShipAnchoredMount.detachEntity(entity, previousAnchor, shipTransform);
+                    }
+                    if (!entity.isRiding() && message.hasComponent(ALIGNED)) {
                         IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
                         if (anchor != null) {
+                            boolean allowsMovement = ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass());
                             if (message.hasComponent(POSITION)) {
-                                anchor.setAnchorMountData(
-                                        new Vec3d(message.localX, message.localY, message.localZ),
-                                        new BlockPos(message.localX, message.localY, message.localZ)
-                                );
+                                if (allowsMovement && shipTransform != null) {
+                                    movementData = draggable.getOrCreateShipLocalMovementData();
+                                    movementData.useShip(message.shipUuid);
+                                    ShipTransform previousTransform;
+                                    if (physicsObject == null) {
+                                        previousTransform = indexedShip.map(ShipData::getPrevTickShipTransform).orElse(shipTransform);
+                                    }
+                                    else previousTransform = physicsObject.getShipTransformationManager().getPrevTickTransform();
+                                    movementData.initializeIfNeeded(shipTransform, previousTransform, entity);
+                                    int interpolationSteps = entity.ticksExisted == 0 ? 0 : ShipLocalEntityMovementData.DEFAULT_LERP_STEPS;
+                                    movementData.setPositionTarget(new Vector3d(message.localX, message.localY, message.localZ), interpolationSteps);
+                                    Vector3d localPosition = movementData.getRelativePosition(1D);
+                                    anchor.setAnchorMountData(new Vec3d(localPosition.x, localPosition.y, localPosition.z), new BlockPos(localPosition.x, localPosition.y, localPosition.z));
+                                }
+                                else {
+                                    anchor.setAnchorMountData(
+                                            new Vec3d(message.localX, message.localY, message.localZ),
+                                            new BlockPos(message.localX, message.localY, message.localZ)
+                                    );
+                                }
                                 entity.serverPosX = message.serverPosX;
                                 entity.serverPosY = message.serverPosY;
                                 entity.serverPosZ = message.serverPosZ;
@@ -343,8 +375,11 @@ public class MessageEntityShipMovement implements IMessage {
                                 entity.rotationYaw = (float) message.localYaw;
                                 entity.rotationPitch = message.pitch;
                             }
-                            if (message.hasComponent(HEAD_ROTATION)) entity.setRotationYawHead((float) message.localHeadYaw);
-                            if (movementData != null) movementData.clear();
+                            if (message.hasComponent(HEAD_ROTATION) && entity instanceof EntityLivingBase livingEntity) {
+                                livingEntity.rotationYawHead = (float) message.localHeadYaw;
+                            }
+                            entity.onGround = message.onGround;
+                            if (movementData != null && !allowsMovement) movementData.clear();
                             if (physicsObject != null) {
                                 draggable.setLastTouchedShip(physicsObject.getShipData());
                                 draggable.setTicksSinceTouchedShip(0);

@@ -42,6 +42,7 @@ import org.valkyrienskies.mod.client.entity_position.EntityRenderStateBackup;
 import org.valkyrienskies.mod.client.render.ShipWaterRenderer;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ShipLocalEntityMovementData;
 import org.valkyrienskies.mod.common.capability.ship_pilot.IShipPilot;
@@ -124,6 +125,7 @@ public abstract class MixinEntityRenderer {
             ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
             IShipAnchoredMount anchoredMount = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
             if (movementData != null && anchoredMount != null
+                    && !ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())
                     && (anchoredMount.isAnchoredToShip() || anchoredMount.tryAnchorMount(entity))) {
                 // Keep late movement packets from applying world-space facing to a fixed seat during rendering.
                 movementData.clear();
@@ -144,6 +146,11 @@ public abstract class MixinEntityRenderer {
                         mountData.mountPos().y,
                         mountData.mountPos().z
                 );
+                if (!entity.isRiding() && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())
+                        && movementData != null && movementData.isInitialized()
+                        && mountData.mountedShip().getUuid().equals(movementData.getShipUuid())) {
+                    renderPosition = movementData.getRelativePosition(renderPartialTicks);
+                }
                 mountData.mountedShip().getShipTransformationManager().getRenderTransform()
                         .transformPosition(renderPosition, TransformType.SUBSPACE_TO_GLOBAL);
             }

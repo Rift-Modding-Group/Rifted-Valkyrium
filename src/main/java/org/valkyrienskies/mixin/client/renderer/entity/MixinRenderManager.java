@@ -1,10 +1,13 @@
 package org.valkyrienskies.mixin.client.renderer.entity;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.IProjectile;
 import net.minecraft.entity.projectile.EntityArrow;
 import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ShipLocalEntityMovementData;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityShipMountData;
@@ -26,6 +30,10 @@ import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 public abstract class MixinRenderManager {
     @Unique
     private boolean hasChanged = false;
+
+    @Unique
+    @Nullable
+    private Operation<Void> deferredDebugBoundingBox;
 
     @Shadow
     public abstract void renderEntity(
@@ -51,6 +59,16 @@ public abstract class MixinRenderManager {
         EntityShipMountData mountData = ValkyrienUtils.getMountedShipAndPos(entityIn);
         renderedShip = mountData.mountedShip();
         renderedLocalPosition = mountData.mountPos();
+
+        if (renderedShip != null && !entityIn.isRiding()
+                && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entityIn.getClass())) {
+            IEntityShipDraggable draggable = entityIn.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
+            ShipLocalEntityMovementData movement = draggable == null ? null : draggable.getShipLocalMovementData();
+            if (movement != null && movement.isInitialized() && renderedShip.getUuid().equals(movement.getShipUuid())) {
+                Vector3d localPosition = movement.getRelativePosition(partialTicks);
+                renderedLocalPosition = new Vec3d(localPosition.x, localPosition.y, localPosition.z);
+            }
+        }
 
         //well...
         if (renderedShip == null && entityIn instanceof IProjectile) {
@@ -82,6 +100,10 @@ public abstract class MixinRenderManager {
             float oldPrevRotationYaw = entityIn.prevRotationYaw;
             float oldRotationPitch = entityIn.rotationPitch;
             float oldPrevRotationPitch = entityIn.prevRotationPitch;
+            double renderX = x;
+            double renderY = y;
+            double renderZ = z;
+            float renderYaw = yaw;
 
             GL11.glPushMatrix();
 
@@ -94,9 +116,9 @@ public abstract class MixinRenderManager {
                 localPosition.y -= renderedShip.getShipRenderer().offsetPos.getY();
                 localPosition.z -= renderedShip.getShipRenderer().offsetPos.getZ();
 
-                x = entityIn.posX = entityIn.lastTickPosX = localPosition.x;
-                y = entityIn.posY = entityIn.lastTickPosY = localPosition.y;
-                z = entityIn.posZ = entityIn.lastTickPosZ = localPosition.z;
+                renderX = entityIn.posX = entityIn.lastTickPosX = localPosition.x;
+                renderY = entityIn.posY = entityIn.lastTickPosY = localPosition.y;
+                renderZ = entityIn.posZ = entityIn.lastTickPosZ = localPosition.z;
             }
             //this is to ensure that projectiles that stick maintain
             //their yaw when on a ship thats rotating along yaw
@@ -107,11 +129,12 @@ public abstract class MixinRenderManager {
                 entityIn.prevRotationYaw = localYaw;
                 entityIn.rotationPitch = localPitch;
                 entityIn.prevRotationPitch = localPitch;
-                yaw = localYaw;
+                renderYaw = localYaw;
             }
 
+            this.deferredDebugBoundingBox = null;
             this.hasChanged = true;
-            this.renderEntity(entityIn, x, y, z, yaw, partialTicks, p_188391_10_);
+            this.renderEntity(entityIn, renderX, renderY, renderZ, renderYaw, partialTicks, p_188391_10_);
             this.hasChanged = false;
 
             if (renderedLocalPosition != null) {
@@ -131,7 +154,26 @@ public abstract class MixinRenderManager {
             entityIn.rotationPitch = oldRotationPitch;
             entityIn.prevRotationPitch = oldPrevRotationPitch;
 
+            Operation<Void> debugBoundingBox = this.deferredDebugBoundingBox;
+            this.deferredDebugBoundingBox = null;
+            if (debugBoundingBox != null) {
+                debugBoundingBox.call((RenderManager) (Object) this, entityIn, x, y, z, yaw, partialTicks);
+            }
+
             callbackInfo.cancel();
         }
+    }
+
+    /**
+     * Draw world-space debug bounds after the ship's model transform and temporary entity pose are restored.
+     */
+    @WrapOperation(method = "renderEntity", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/entity/RenderManager;renderDebugBoundingBox(Lnet/minecraft/entity/Entity;DDDFF)V"))
+    private void renderDebugBoundingBoxInWorld(
+            RenderManager renderer, Entity entity, double x, double y, double z, float yaw, float partialTicks,
+            Operation<Void> original
+    ) {
+        if (this.hasChanged) this.deferredDebugBoundingBox = original;
+        else original.call(renderer, entity, x, y, z, yaw, partialTicks);
     }
 }

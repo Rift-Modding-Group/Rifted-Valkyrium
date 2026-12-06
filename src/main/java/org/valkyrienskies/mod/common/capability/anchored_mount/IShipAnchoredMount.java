@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Helps out with making aligned entities set to align w ships using {@link valkyrienwarfare.api.RiftedValkyriumAPI#setEntityAlignWithShip(Class)}
  * align to the ship, of course.
- * TODO: remove everything relating to compat w config sittable entities
  * */
 public interface IShipAnchoredMount {
     boolean isAnchoredToShip();
@@ -22,4 +21,10 @@ public interface IShipAnchoredMount {
     void setAnchorMountData(@NotNull Vec3d localMountPos, @NotNull BlockPos localAnchorBlock);
 
     boolean tryAnchorMount(@NotNull Entity entity);
+
+    boolean isTickingInShipSpace();
+
+    void setTickingInShipSpace(boolean tickingInShipSpace);
+
+    void clearAnchorMountData();
 }

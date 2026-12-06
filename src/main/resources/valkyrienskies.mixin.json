@@ -50,6 +50,7 @@
   ],
   "mixins": [
     "entity.MixinEntity",
+    "tileentity.MixinTileEntityPiston",
     "entity.MixinEntityArrow",
     "entity.MixinEntityBoat",
     "entity.MixinEntityIntrinsic",

@@ -342,7 +342,18 @@ public class RiftedValkyriumAPI {
      * @param entityClass the entity class to keep fixed in ship coordinates
      * */
     public static void setEntityAlignWithShip(Class<? extends Entity> entityClass) {
-        provider.setEntityAlignWithShip(Objects.requireNonNull(entityClass, "entityClass"));
+        setEntityAlignWithShip(entityClass, false);
+    }
+
+    /**
+     * Aligns an entity with a ship, optionally retaining vanilla collisions and gravity in ship coordinates.
+     * Entities that leave the ship's bounds resume movement in world coordinates.
+     * Includes subclasses and respects NoGravity. The one-argument overload keeps entities fixed.
+     * @param entityClass the entity class to align with ships
+     * @param allowCollisionsAndGravity whether aligned entities retain vanilla collisions and gravity
+     */
+    public static void setEntityAlignWithShip(Class<? extends Entity> entityClass, boolean allowCollisionsAndGravity) {
+        provider.setEntityAlignWithShip(Objects.requireNonNull(entityClass, "entityClass"), allowCollisionsAndGravity);
     }
 
     /**
@@ -456,6 +467,8 @@ public class RiftedValkyriumAPI {
 
         void setEntityAlignWithShip(Class<? extends Entity> entityClass);
 
+        void setEntityAlignWithShip(Class<? extends Entity> entityClass, boolean allowCollisionsAndGravity);
+
         @Nullable
         IShipData createNewShip(WorldServer world, Vec3d initialPosition, @Nullable AxisAlignedBB initialBounds, ShipBuildOptions shipBuildOptions);
 
@@ -539,6 +552,11 @@ public class RiftedValkyriumAPI {
 
         @Override
         public void setEntityAlignWithShip(Class<? extends Entity> entityClass) {
+            throw new IllegalStateException("Rifted Valkyrium has not initialized its API provider");
+        }
+
+        @Override
+        public void setEntityAlignWithShip(Class<? extends Entity> entityClass, boolean allowCollisionsAndGravity) {
             throw new IllegalStateException("Rifted Valkyrium has not initialized its API provider");
         }
 

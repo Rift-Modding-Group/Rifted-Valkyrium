@@ -124,11 +124,14 @@ public abstract class MixinEntityIntrinsic {
             if (anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(thisEntity))) {
                 this.alteredMovement = null;
                 this.boatSupportBeforeMove = null;
-                thisEntity.motionX = 0D;
-                thisEntity.motionY = 0D;
-                thisEntity.motionZ = 0D;
-                thisEntity.fallDistance = 0F;
-                thisEntity.onGround = true;
+                if (anchor.isTickingInShipSpace()) return;
+                if (!ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(thisEntity.getClass())) {
+                    thisEntity.motionX = 0D;
+                    thisEntity.motionY = 0D;
+                    thisEntity.motionZ = 0D;
+                    thisEntity.fallDistance = 0F;
+                    thisEntity.onGround = true;
+                }
                 callbackInfo.cancel();
                 return;
             }
