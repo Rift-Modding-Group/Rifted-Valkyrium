@@ -39,7 +39,7 @@ public class MixinEntityMinecart {
     @Inject(method = "onUpdate", at = @At("HEAD"))
     private void moveToShipRailCoordinates(CallbackInfo callbackInfo) {
         EntityMinecart minecart = (EntityMinecart) (Object) this;
-        if (!VSConfig.minecartsOnShips || minecart.world.isRemote) return;
+        if (minecart.world.isRemote) return;
 
         this.valkyrienskies$railShip = null;
         this.valkyrienskies$inShipCoordinates = false;

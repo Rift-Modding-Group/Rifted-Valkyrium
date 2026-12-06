@@ -103,6 +103,6 @@ public class MixinNetHandlerPlayClient {
         if (draggable == null) return;
 
         ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
-        if (movementData != null) movementData.clear();
+        if (movementData != null && movementData.isActive()) EntityDraggable.clearShipTracking(entity);
     }
 }

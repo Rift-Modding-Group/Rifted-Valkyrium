@@ -26,6 +26,7 @@ import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ShipLocalE
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.ships.QueryableShipData;
 import org.valkyrienskies.mod.common.ships.ShipData;
+import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
@@ -314,8 +315,7 @@ public class MessageEntityShipMovement implements IMessage {
 
                     ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
                     if (message.componentMask == 0) {
-                        if (movementData != null) movementData.clear();
-                        draggable.setLastTouchedShip(null);
+                        EntityDraggable.clearShipTracking(entity);
                         return;
                     }
 

@@ -1,7 +1,10 @@
 package org.valkyrienskies.mixin.client.multiplayer;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ChunkProviderClient;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
@@ -10,12 +13,15 @@ import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameType;
+import net.minecraft.world.chunk.Chunk;
+import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.ships.fluids.ShipWaterVolume;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
@@ -35,6 +41,18 @@ public class MixinWorldClient {
     @Shadow
     @Final
     private Minecraft mc;
+
+    /**
+     * Apply full terrain refreshes to the loaded chunk, preserving its entity membership.
+     */
+    @WrapOperation(method = "doPreChunk", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ChunkProviderClient;loadChunk(II)Lnet/minecraft/world/chunk/Chunk;"))
+    @NotNull
+    private Chunk reuseLoadedChunk(@NotNull ChunkProviderClient provider, int x, int z, @NotNull Operation<Chunk> original) {
+        Chunk loaded = provider.getLoadedChunk(x, z);
+        if (loaded != null) return loaded;
+        return original.call(provider, x, z);
+    }
 
     /**
      * Adds torch particles to ships.

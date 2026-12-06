@@ -137,12 +137,6 @@ public class VSConfig extends VSConfigTemplate {
     @RangeInt(min = 1)
     public static int ticksToStickToShip = 20;
 
-    @Name("Minecarts on ships")
-    @Comment({
-        "Enables minecarts, including modded minecart subclasses, on rails placed on ships.",
-    })
-    public static boolean minecartsOnShips = true;
-
     @LegacyContent
     @Name("Chair Recipes")
     @Comment({
