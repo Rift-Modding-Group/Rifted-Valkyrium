@@ -8,6 +8,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.management.PlayerChunkMapEntry;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -451,11 +452,16 @@ public class WorldServerShipManager implements IPhysObjectWorld {
                 if (relocatedTilePositions.contains(hashedPos)) this.world.removeTileEntity(srcLocationPos);
             }
 
-            // Then relight the original chunks
+            // Rebuild the exposed terrain and its loaded margin before publishing the ship.
+            Collection<Chunk> relitSourceChunks = ShipLighting.relightWorldChunks(this.world, sourceChunksMap.valueCollection());
             for (Chunk sourceChunk : sourceChunksMap.valueCollection()) {
-                sourceChunk.generateSkylightMap();
                 sourceChunk.checkLight();
-                sourceChunk.markDirty();
+            }
+            for (Chunk sourceChunk : relitSourceChunks) {
+                PlayerChunkMapEntry entry = this.world.getPlayerChunkMap().getEntry(sourceChunk.x, sourceChunk.z);
+                if (entry == null || !entry.isSentToPlayers()) continue;
+                entry.update();
+                ShipLighting.sendChunkLighting(sourceChunk, entry::sendPacket);
             }
 
             // Then inject the ship chunks into the world

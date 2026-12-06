@@ -5,10 +5,9 @@ import net.minecraft.client.multiplayer.ChunkProviderClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.play.server.SPacketEntityTeleport;
-import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.network.play.server.SPacketUnloadChunk;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.server.management.PlayerChunkMapEntry;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.BlockPos.MutableBlockPos;
@@ -474,18 +473,7 @@ public class PhysicsObject implements IPhysicsEntity {
                     PlayerChunkMapEntry entry = serverWorld.getPlayerChunkMap().getEntry(chunk.x, chunk.z);
                     if (entry == null || !entry.isSentToPlayers()) continue;
                     entry.update();
-                    int sectionMask = 0;
-                    int sectionCount = Math.min(chunk.getBlockStorageArray().length, Integer.SIZE);
-                    for (int section = 0; section < sectionCount; section++) {
-                        if (chunk.getBlockStorageArray()[section] != null) sectionMask |= 1 << section;
-                    }
-                    // Partial chunk packets retain allocated air sections carrying propagated light.
-                    int fullChunkSectionMask = -1 >>> (Integer.SIZE - sectionCount);
-                    if (sectionMask == fullChunkSectionMask) {
-                        entry.sendPacket(new SPacketChunkData(chunk, sectionMask & ~1));
-                        entry.sendPacket(new SPacketChunkData(chunk, 1));
-                    }
-                    else if (sectionMask != 0) entry.sendPacket(new SPacketChunkData(chunk, sectionMask));
+                    ShipLighting.sendChunkLighting(chunk, entry::sendPacket);
                 }
 
                 restoreCapabilities.run();

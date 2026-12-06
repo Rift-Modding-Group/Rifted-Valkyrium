@@ -3,6 +3,7 @@ package org.valkyrienskies.mod.common.ships.ship_world;
 import gnu.trove.list.array.TLongArrayList;
 import gnu.trove.map.hash.TLongObjectHashMap;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -152,6 +153,23 @@ public class ShipLighting {
         }
         rebuildSkylight(world, affectedChunks.valueCollection(), true);
         return affectedChunks.valueCollection();
+    }
+
+    public static void sendChunkLighting(@NotNull Chunk chunk, @NotNull Consumer<SPacketChunkData> sendPacket) {
+        int emptySectionMask = 0;
+        int sectionCount = Math.min(chunk.getBlockStorageArray().length, Integer.SIZE);
+        for (int section = 0; section < sectionCount; section++) {
+            ExtendedBlockStorage storage = chunk.getBlockStorageArray()[section];
+            if (storage != null && storage.isEmpty()) emptySectionMask |= 1 << section;
+        }
+        // Replace the client's height map, then restore light stored in allocated air sections.
+        int fullChunkSectionMask = -1 >>> (Integer.SIZE - sectionCount);
+        sendPacket.accept(new SPacketChunkData(chunk, fullChunkSectionMask));
+        if (emptySectionMask == fullChunkSectionMask) {
+            sendPacket.accept(new SPacketChunkData(chunk, emptySectionMask & ~1));
+            sendPacket.accept(new SPacketChunkData(chunk, 1));
+        }
+        else if (emptySectionMask != 0) sendPacket.accept(new SPacketChunkData(chunk, emptySectionMask));
     }
 
     private static void rebuildSkylight(@NotNull World world, @NotNull Collection<Chunk> chunks, boolean existingWorld) {

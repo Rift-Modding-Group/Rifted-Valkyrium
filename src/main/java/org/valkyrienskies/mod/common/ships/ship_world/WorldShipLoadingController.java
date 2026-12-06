@@ -3,7 +3,6 @@ package org.valkyrienskies.mod.common.ships.ship_world;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.network.play.server.SPacketChunkData;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -227,12 +226,7 @@ class WorldShipLoadingController {
         playerChunkLoads.forEach((player, chunks) -> {
             if (player.hasDisconnected()) return;
             for (Chunk chunk : chunks) {
-                //Include every storage section so height extension mods recognize a full chunk load
-                //currently just depths update, not sure about cubic chunks (but who cares about that anyway lol)
-                int sectionCount = chunk.getBlockStorageArray().length;
-                int fullChunkSectionMask = -1;
-                if (sectionCount < Integer.SIZE) fullChunkSectionMask = (1 << sectionCount) - 1;
-                player.connection.sendPacket(new SPacketChunkData(chunk, fullChunkSectionMask));
+                ShipLighting.sendChunkLighting(chunk, player.connection::sendPacket);
                 MinecraftForge.EVENT_BUS.post(new ShipChunkSentEvent(chunk, player));
                 this.shipManager.getWorld().getEntityTracker().sendLeashedEntitiesInChunk(player, chunk);
             }
