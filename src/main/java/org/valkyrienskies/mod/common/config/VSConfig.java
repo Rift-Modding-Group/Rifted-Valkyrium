@@ -12,6 +12,8 @@ import org.valkyrienskies.mod.common.annotation.LegacyContent;
 import org.valkyrienskies.mod.common.command.config.ShortName;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -192,6 +194,9 @@ public class VSConfig extends VSConfigTemplate {
     @Ignore
     public static Set<ResourceLocation> collisionTransparentEntitiesSet;
 
+    @Ignore
+    public static Map<String, String> blockBreakDetailsMap;
+
     @Name("Multithreading Settings")
     @ShortName("multithreadingSettings")
     @Comment("For advanced users only")
@@ -247,6 +252,16 @@ public class VSConfig extends VSConfigTemplate {
         "minecraft:magma", "minecraft:end_stone"
     };
 
+    @Name("Blocks breakable by Ships on contact")
+    @Comment({
+            "Blocks that will be broken when they are touched by a ship.",
+            "Entries use namespace:block for every state or namespace:block:metadata for one metadata value."
+    })
+    public static String[] blocksBreakableByShips = {
+            "oe:kelp", "subaquatic:kelp", "biomesoplenty:seaweed", "minecraft:waterlily",
+            "minecraft:ice->minecraft:flowing_water"
+    };
+
     @Name("Block Mass")
     @Comment({
             "Override the auto generated mass value of blocks.",
@@ -282,6 +297,15 @@ public class VSConfig extends VSConfigTemplate {
 
     private static void updateCached() {
         collisionTransparentEntitiesSet = Arrays.stream(collisionTransparentEntities).map(ResourceLocation::new).collect(Collectors.toSet());
+        blockBreakDetailsMap = Arrays.stream(blocksBreakableByShips).map(String::trim)
+                .filter(entry -> !entry.isEmpty())
+                .map(entry -> entry.split("->", 2))
+                .collect(Collectors.toMap(
+                        parts -> parts[0].trim(),
+                        parts -> parts.length == 2 ? parts[1].trim() : "minecraft:air",
+                        (first, second) -> first,
+                        LinkedHashMap::new
+                ));
     }
 
     static {

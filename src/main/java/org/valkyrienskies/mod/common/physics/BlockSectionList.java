@@ -208,9 +208,15 @@ public class BlockSectionList {
                 for (int y = minY; y <= maxY; y++) {
                     mutablePos.setPos(x, y, z);
                     IBlockState state = chunkCache.getBlockState(mutablePos);
+
                     Material material = state.getMaterial();
+                    if (material.equals(Material.AIR)) continue;
+
                     boolean liquid = PhysicsUtils.isLiquid(state);
-                    if (material.equals(Material.AIR) || (!liquid && !material.blocksMovement())) continue;
+                    if (!liquid && !material.blocksMovement() && !PhysicsUtils.isShipBreakableBlock(state)) {
+                        continue;
+                    }
+
                     builder.addBlock(mutablePos, state, liquid);
                 }
             }

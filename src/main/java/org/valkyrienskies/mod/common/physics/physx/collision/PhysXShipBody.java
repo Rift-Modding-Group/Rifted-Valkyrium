@@ -121,8 +121,10 @@ public class PhysXShipBody extends AbstractPhysXCollisionObject<PhysXShipBody.Id
         this.ship = ship;
     }
 
-    public void updateBeforeSimulation(@NotNull World hostWorld, @NotNull List<PhysXBlockSectionBody> blockSectionsWithLiquids, double timeStep,
-                                       @NotNull BlockSectionList.CollisionSnapshot terrainSnapshot) {
+    public void updateBeforeSimulation(
+            @NotNull World hostWorld, @NotNull List<PhysXBlockSectionBody> blockSectionsWithLiquids, double timeStep,
+            @NotNull BlockSectionList.CollisionSnapshot terrainSnapshot
+    ) {
         this.terrainSnapshot = terrainSnapshot;
         PhysicsCalculations calculations = this.ship.getPhysicsCalculations();
         PxRigidDynamic shipActor = (PxRigidDynamic) this.actor;

@@ -1,20 +1,12 @@
 package org.valkyrienskies.mod.common.physics.physx.collision;
 
 import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.valkyrienskies.mod.common.physics.physx.PhysXActorUtil;
-import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
-import physx.common.PxQuat;
-import physx.common.PxTransform;
-import physx.common.PxVec3;
+import physx.JavaNativeRef;
+import physx.NativeObject;
 import physx.geometry.PxBoxGeometry;
-import physx.physics.PxMaterial;
-import physx.physics.PxPhysics;
-import physx.physics.PxRigidActor;
-import physx.physics.PxScene;
-import physx.physics.PxShape;
+import physx.physics.*;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -56,6 +48,7 @@ public abstract class AbstractPhysXCollisionObject<I extends AbstractPhysXCollis
         this.physics = Objects.requireNonNull(physics, "physics");
         this.scene = Objects.requireNonNull(scene, "scene");
         this.actor = Objects.requireNonNull(Objects.requireNonNull(actorFactory, "actorFactory").get(), "actorFactory returned null");
+        this.actor.setUserData(new JavaNativeRef<>(this.identifier));
         this.scene.addActor(this.actor);
         this.released = false;
     }
@@ -140,5 +133,17 @@ public abstract class AbstractPhysXCollisionObject<I extends AbstractPhysXCollis
 
         @Override
         public abstract int hashCode();
+    }
+
+    /**
+     * Static helper for getting Identifier from actor
+     * */
+    @Nullable
+    public static Identifier getIdentifier(@NotNull PxActor actor) {
+        NativeObject data = actor.getUserData();
+        if (data == null) return null;
+
+        JavaNativeRef<Identifier> reference = JavaNativeRef.fromNativeObject(data);
+        return reference.get();
     }
 }

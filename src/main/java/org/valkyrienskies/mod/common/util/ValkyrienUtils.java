@@ -493,7 +493,7 @@ public final class ValkyrienUtils {
     }
 
     @NotNull
-    private static ImmutablePair<String, Integer> getRegistryNameAndMeta(String string, int defaultMetadata) {
+    public static ImmutablePair<String, Integer> getRegistryNameAndMeta(String string, int defaultMetadata) {
         int firstColonIndex = string.indexOf(":");
         int secondColonIndex = string.indexOf(":", firstColonIndex + 1);
 

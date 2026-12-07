@@ -7,18 +7,19 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
 import org.valkyrienskies.mod.common.physics.BlockSection;
 import org.valkyrienskies.mod.common.physics.GreedyBlockMerger;
+import org.valkyrienskies.mod.common.physics.PhysicsUtils;
 import org.valkyrienskies.mod.common.physics.physx.PhysXActor;
 import org.valkyrienskies.mod.common.physics.physx.PhysXActorUtil;
+import physx.JavaNativeRef;
+import physx.NativeObject;
 import physx.common.PxTransform;
-import physx.physics.PxMaterial;
-import physx.physics.PxPhysics;
-import physx.physics.PxRigidStatic;
-import physx.physics.PxScene;
-import physx.physics.PxShape;
+import physx.physics.*;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * For block sections, which are just a group of blocks.
@@ -28,6 +29,7 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
     private final PxMaterial blockMaterial;
     @NotNull
     private final List<AxisAlignedBB> liquidBoxes = new ArrayList<>();
+    private final Map<BlockPos, JavaNativeRef<BlockSection.BlockData>> breakableBlockReferences = new HashMap<>();
 
     public PhysXBlockSectionBody(
             @NotNull PhysXBlockSectionBody.Identifier identifier, @NotNull PxPhysics physics, @NotNull PxScene scene,
@@ -43,31 +45,50 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
         });
         this.blockMaterial = blockMaterial;
 
-        // Merge liquids for the broad water-presence check, but do not attach them to PhysX.
-        // Buoyancy and water drag sample Minecraft blocks directly, so liquid trigger shapes only
-        // made section changes much more expensive without contributing to the simulation.
+        // Merge compatible blocks to minimize shape count, keeping breakable
+        // and non-full blocks separate for precise collision handling.
         GreedyBlockMerger mergeableLiquidBlocks = new GreedyBlockMerger();
         GreedyBlockMerger mergeableSolidBlocks = new GreedyBlockMerger();
         List<BlockSection.BlockData> separateBlocks = new ArrayList<>();
         for (BlockSection.BlockData block : blocks) {
+            boolean breakable = PhysicsUtils.isShipBreakableBlock(block.state());
+
             if (block.liquid()) {
                 mergeableLiquidBlocks.add(block.pos());
+                if (breakable) separateBlocks.add(block);
+            }
+            else if (breakable) {
+                separateBlocks.add(block);
             }
             else if (mergeableSolidBlocks.isMergeableFullBlock(block.state())) {
                 mergeableSolidBlocks.add(block.pos());
             }
-            else separateBlocks.add(block);
+            else {
+                separateBlocks.add(block);
+            }
         }
 
         mergeableLiquidBlocks.forEachMergedBlockBox((box, mergedBlocks) -> this.liquidBoxes.add(box));
 
         //attach merged full-block boxes as solid collision shapes.
-        mergeableSolidBlocks.forEachMergedBlockBox((box, mergedBlocks) -> this.attachBoxShape(box));
+        mergeableSolidBlocks.forEachMergedBlockBox((box, mergedBlocks) -> this.attachBoxShape(box, null, false));
 
-        //attach non-full-block solid shapes individually to preserve exact collision bounds.
         for (BlockSection.BlockData block : separateBlocks) {
-            for (AxisAlignedBB box : getCollisionBoxes(world, block.pos(), block.state(), false)) {
-                this.attachBoxShape(box);
+            boolean breakable = PhysicsUtils.isShipBreakableBlock(block.state());
+
+            if (block.liquid()) {
+                if (breakable) this.attachBoxShape(new AxisAlignedBB(block.pos()), block, true);
+                continue;
+            }
+
+            List<AxisAlignedBB> boxes = getCollisionBoxes(world, block.pos(), block.state(), false);
+            if (boxes.isEmpty() && breakable) {
+                this.attachBoxShape(new AxisAlignedBB(block.pos()), block, true);
+            }
+            else {
+                for (AxisAlignedBB box : boxes) {
+                    this.attachBoxShape(box, breakable ? block : null, false);
+                }
             }
         }
     }
@@ -83,20 +104,60 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
         return !this.liquidBoxes.isEmpty();
     }
 
-    private void attachBoxShape(@NotNull AxisAlignedBB worldBox) {
+    private void attachBoxShape(@NotNull AxisAlignedBB worldBox, @Nullable BlockSection.BlockData breakableBlock, boolean trigger) {
         PxShape shape = this.createBoxShape(worldBox, this.blockMaterial);
         if (shape == null) return;
 
         PhysXActor.SOLID.setFilter(shape);
 
+        if (trigger) {
+            shape.setFlag(PxShapeFlagEnum.eSIMULATION_SHAPE, false);
+            shape.setFlag(PxShapeFlagEnum.eTRIGGER_SHAPE, true);
+            shape.setFlag(PxShapeFlagEnum.eSCENE_QUERY_SHAPE, false);
+        }
+        else if (breakableBlock != null) {
+            PxFilterData existing = shape.getSimulationFilterData();
+            PxFilterData filterData = new PxFilterData();
+
+            filterData.setWord0(existing.getWord0());
+            filterData.setWord1(existing.getWord1());
+            filterData.setWord2(existing.getWord2() | PxPairFlagEnum.eNOTIFY_TOUCH_FOUND.value);
+            filterData.setWord3(existing.getWord3());
+
+            shape.setSimulationFilterData(filterData);
+            filterData.destroy();
+        }
+
         double centerX = (worldBox.minX + worldBox.maxX) * 0.5D - this.identifier.getOriginX();
         double centerY = (worldBox.minY + worldBox.maxY) * 0.5D - this.identifier.getOriginY();
         double centerZ = (worldBox.minZ + worldBox.maxZ) * 0.5D - this.identifier.getOriginZ();
+
         PxTransform localPose = PhysXActorUtil.createTransform(centerX, centerY, centerZ);
         shape.setLocalPose(localPose);
         localPose.destroy();
 
+        if (breakableBlock != null) {
+            JavaNativeRef<BlockSection.BlockData> reference = this.breakableBlockReferences.computeIfAbsent(
+                    breakableBlock.pos(),
+                    pos -> new JavaNativeRef<>(breakableBlock)
+            );
+            shape.setUserData(reference);
+        }
         this.addShape(shape);
+    }
+
+    @NotNull
+    public World getWorld() {
+        return this.identifier.world;
+    }
+
+    @Nullable
+    public static BlockSection.BlockData getBreakableBlock(@NotNull PxShape shape) {
+        NativeObject data = shape.getUserData();
+        if (data == null) return null;
+
+        JavaNativeRef<BlockSection.BlockData> reference = JavaNativeRef.fromNativeObject(data);
+        return reference.get();
     }
 
     //---static helpers---
@@ -180,6 +241,11 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
             result = 31 * result + this.sectionZ;
             result = 31 * result + this.contentsHash;
             return result;
+        }
+
+        @NotNull
+        public World getWorld() {
+            return this.world;
         }
     }
 }
