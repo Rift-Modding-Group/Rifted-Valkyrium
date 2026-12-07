@@ -255,10 +255,11 @@ public class VSConfig extends VSConfigTemplate {
     @Name("Blocks breakable by Ships on contact")
     @Comment({
             "Blocks that will be broken when they are touched by a ship.",
-            "Entries use namespace:block for every state or namespace:block:metadata for one metadata value."
+            "Entries use namespace:block for every state or namespace:block:metadata for one metadata value.",
+            "Use -> to specify a replacement block (defaults to air)."
     })
     public static String[] blocksBreakableByShips = {
-            "oe:kelp", "subaquatic:kelp", "biomesoplenty:seaweed", "minecraft:waterlily",
+            "oe:kelp", "oe:seagrass:-1", "subaquatic:kelp", "subaquatic:seagrass:-1", "biomesoplenty:seaweed", "minecraft:waterlily",
             "minecraft:ice->minecraft:flowing_water"
     };
 
