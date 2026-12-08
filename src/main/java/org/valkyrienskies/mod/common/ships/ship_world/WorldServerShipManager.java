@@ -542,27 +542,16 @@ public class WorldServerShipManager implements IPhysObjectWorld {
     private void loadAndUnloadShips() {
         QueryableShipData queryableShipData = QueryableShipData.get(this.world);
         // Load the ships that are required immediately.
-        for (final UUID toLoadID : loadQueue) {
+        for (UUID toLoadID : new ArrayList<>(this.loadQueue)) {
             Optional<ShipData> toLoadOptional = queryableShipData.getShip(toLoadID);
             if (toLoadOptional.isEmpty()) {
                 throw new IllegalStateException("No ship found for ID:\n" + toLoadID);
             }
             ShipData toLoad = toLoadOptional.get();
-            if (loadedShips.containsKey(toLoadID)) {
+            if (this.loadedShips.containsKey(toLoadID)) {
                 throw new IllegalStateException("Tried loading a ShipData that was already loaded?\n" + toLoad);
             }
-
-            // Remove this ship from the background loading set, if it is in it.
-            loadingInBackground.remove(toLoadID);
-            // Finally, load the ship.
-            if (VSConfig.showAnnoyingDebugOutput) {
-                System.out.println("Attempting to load ship " + toLoad);
-            }
-            PhysicsObject physicsObject = new PhysicsObject(this.world, toLoad);
-            PhysicsObject old = loadedShips.put(toLoad.getUuid(), physicsObject);
-            if (old != null) {
-                throw new IllegalStateException("How did we already have a ship loaded for " + toLoad);
-            }
+            this.loadShipImmediately(toLoad);
         }
         this.loadQueue.clear();
 
@@ -624,6 +613,26 @@ public class WorldServerShipManager implements IPhysObjectWorld {
             }
         }
         this.unloadQueue.clear();
+    }
+
+    @Nonnull
+    public PhysicsObject loadShipImmediately(@Nonnull ShipData toLoad) {
+        this.enforceGameThread();
+        UUID toLoadID = toLoad.getUuid();
+        PhysicsObject existing = this.loadedShips.get(toLoadID);
+        if (existing != null) return existing;
+
+        this.loadQueue.remove(toLoadID);
+        this.backgroundLoadQueue.remove(toLoadID);
+        this.loadingInBackground.remove(toLoadID);
+        this.unloadQueue.remove(toLoadID);
+        if (VSConfig.showAnnoyingDebugOutput) {
+            System.out.println("Attempting to load ship " + toLoad);
+        }
+        PhysicsObject physicsObject = new PhysicsObject(this.world, toLoad);
+        this.loadedShips.put(toLoadID, physicsObject);
+        this.threadSafeLoadedShips = ImmutableList.copyOf(this.loadedShips.values());
+        return physicsObject;
     }
 
     @Nonnull

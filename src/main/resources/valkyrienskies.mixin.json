@@ -94,6 +94,7 @@
     "mod.rustic.MixinRusticEntityChair",
     "mod.quark.MixinSitInStairs",
     "mod.quark.MixinSeat",
+    "mod.securitycraft.MixinMountCamera",
     "mod.securitycraft.MixinSecurityCamera",
     "mod.securitycraft.MixinSecurityCameraBlock",
     "mod.securitycraft.MixinSecurityCameraBlockEntity",

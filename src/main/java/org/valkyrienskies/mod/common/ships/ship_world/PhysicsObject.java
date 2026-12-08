@@ -60,6 +60,7 @@ import valkyrienwarfare.api.IShipMaintenanceProvider;
 import valkyrienwarfare.api.TransformType;
 import valkyrienwarfare.api.IShipForcesInducer;
 import valkyrienwarfare.api.event.ShipBlockDataLoadEvent;
+import valkyrienwarfare.api.event.ShipUnloadEvent;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -589,6 +590,7 @@ public class PhysicsObject implements IPhysicsEntity {
     public void unload() {
         PhysicsStickController.release(this);
         this.physicsReady = false;
+        MinecraftForge.EVENT_BUS.post(new ShipUnloadEvent(this));
         if (!this.world.isRemote) ShipEntityUnloading.unload(this.world, this.shipData);
         for (Entity entity : this.world.loadedEntityList) {
             IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);

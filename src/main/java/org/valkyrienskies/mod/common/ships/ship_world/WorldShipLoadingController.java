@@ -8,6 +8,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.MinecraftForge;
+import org.jetbrains.annotations.NotNull;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.network.ShipIndexDataMessage;
@@ -27,7 +28,7 @@ import java.util.*;
  *
  * It also keeps track of which players are watching a ship, and sending update packets to players.
  */
-class WorldShipLoadingController {
+public class WorldShipLoadingController {
 
     private final WorldServerShipManager shipManager;
     private Map<ShipData, Set<EntityPlayerMP>> shipToWatchingPlayers;
@@ -234,12 +235,22 @@ class WorldShipLoadingController {
     }
 
     /**
-     * Returns true if player is within distance of pos, only using XZ coordinates
+     * Returns true if the player or their active spectating viewpoint is within distance of pos in XZ.
      */
-    private static boolean isPlayerWithinDistanceXZ(EntityPlayer player, Vec3d pos, double distance) {
+    public static boolean isPlayerWithinDistanceXZ(@NotNull EntityPlayer player, @NotNull Vec3d pos, double distance) {
+        double maxDistanceSq = distance * distance;
         double xDif = player.posX - pos.x;
         double zDif = player.posZ - pos.z;
-        return (xDif * xDif + zDif * zDif) < distance * distance;
+        if ((xDif * xDif + zDif * zDif) < maxDistanceSq) return true;
+        if (player instanceof EntityPlayerMP serverPlayer) {
+            Entity viewpoint = serverPlayer.getSpectatingEntity();
+            if (viewpoint != serverPlayer && !viewpoint.isDead && viewpoint.world == serverPlayer.world) {
+                double viewXDif = viewpoint.posX - pos.x;
+                double viewZDif = viewpoint.posZ - pos.z;
+                return (viewXDif * viewXDif + viewZDif * viewZDif) < maxDistanceSq;
+            }
+        }
+        return false;
     }
 
     /**
