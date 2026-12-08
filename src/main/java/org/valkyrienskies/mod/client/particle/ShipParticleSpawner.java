@@ -19,8 +19,8 @@ import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
 
 /**
- * Creates particles in moving ship frames while preserving vanilla visibility settings
- * */
+ * Spawns particles associated with moving ships while preserving vanilla visibility settings.
+ */
 public class ShipParticleSpawner {
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public static boolean spawnForEntity(
@@ -30,11 +30,16 @@ public class ShipParticleSpawner {
     ) {
         ShipData shipData = EntityDraggable.getActiveShip(source);
         IPhysObjectWorld physObjectWorld = ValkyrienUtils.getPhysObjWorld(source.world);
-        PhysicsObject ship = shipData == null || physObjectWorld == null
-                ? null : physObjectWorld.getPhysObjectFromUUID(shipData.getUuid());
+        if (shipData == null || physObjectWorld == null) return false;
+
+        PhysicsObject ship = physObjectWorld.getPhysObjectFromUUID(shipData.getUuid());
         if (ship == null) return false;
 
-        spawn(source.world, ship, particleType, x, y, z, xSpeed, ySpeed, zSpeed, parameters);
+        spawn(
+                source.world, ship, particleType.getParticleID(), particleType.getShouldIgnoreRange(),
+                false, false,
+                x, y, z, xSpeed, ySpeed, zSpeed, parameters
+        );
         return true;
     }
 
@@ -55,19 +60,6 @@ public class ShipParticleSpawner {
         return new SpawnResult(true, particle);
     }
 
-    public static void spawn(
-            @NotNull World world, @NotNull PhysicsObject ship, @NotNull EnumParticleTypes particleType,
-            double x, double y, double z,
-            double xSpeed, double ySpeed, double zSpeed,
-            int... parameters
-    ) {
-        spawn(
-                world, ship, particleType.getParticleID(), particleType.getShouldIgnoreRange(),
-                false, false,
-                x, y, z, xSpeed, ySpeed, zSpeed, parameters
-        );
-    }
-
     @Nullable
     public static Particle spawnLocal(
             @NotNull World world, @NotNull PhysicsObject ship, int particleId, boolean ignoreRange,
@@ -79,22 +71,30 @@ public class ShipParticleSpawner {
         );
     }
 
-    public static void transformToLocal(@NotNull PhysicsObject ship, int particleId, @NotNull Vector3d position, @NotNull Vector3d velocity) {
-        ShipTransform renderTransform = ship.getShipTransformationManager().getRenderTransform();
-        renderTransform.transformPosition(position, TransformType.GLOBAL_TO_SUBSPACE);
-        if (shouldTransformVelocity(particleId)) {
-            renderTransform.transformDirection(velocity, TransformType.GLOBAL_TO_SUBSPACE);
-        }
+    @Nullable
+    public static Particle spawnWorld(
+            @NotNull World world, @NotNull PhysicsObject ship, int particleId, boolean ignoreRange,
+            double x, double y, double z, double xSpeed, double ySpeed, double zSpeed, int... parameters
+    ) {
+        return spawn(
+                world, ship, particleId, ignoreRange, false, false,
+                x, y, z, xSpeed, ySpeed, zSpeed, parameters
+        );
     }
 
-    public static boolean shouldTransformVelocity(int particleId) {
+    public static void transformToWorld(
+            @NotNull PhysicsObject ship, int particleId, @NotNull Vector3d position, @NotNull Vector3d velocity
+    ) {
+        ShipTransform renderTransform = ship.getShipTransformationManager().getRenderTransform();
+        renderTransform.transformPosition(position, TransformType.SUBSPACE_TO_GLOBAL);
         EnumParticleTypes particleType = EnumParticleTypes.getParticleFromId(particleId);
-        if (particleType == null) return true;
-
-        return switch (particleType) {
+        boolean transformVelocity = particleType == null || switch (particleType) {
             case NOTE, REDSTONE, SPELL_MOB, SPELL_MOB_AMBIENT -> false;
             default -> true;
         };
+        if (transformVelocity) {
+            renderTransform.transformDirection(velocity, TransformType.SUBSPACE_TO_GLOBAL);
+        }
     }
 
     @Nullable
@@ -109,11 +109,8 @@ public class ShipParticleSpawner {
         if (camera == null || minecraft.effectRenderer == null) return null;
 
         ShipTransform renderTransform = ship.getShipTransformationManager().getRenderTransform();
-        Vector3d localPosition = new Vector3d(x, y, z);
-        Vector3d localVelocity = new Vector3d(xSpeed, ySpeed, zSpeed);
         Vector3d worldPosition = new Vector3d(x, y, z);
         if (localCoordinates) renderTransform.transformPosition(worldPosition, TransformType.SUBSPACE_TO_GLOBAL);
-        else transformToLocal(ship, particleId, localPosition, localVelocity);
 
         int particleLevel = minecraft.gameSettings.particleSetting;
         if (minimiseParticleLevel && particleLevel == 2 && world.rand.nextInt(10) == 0) particleLevel = 1;
@@ -127,8 +124,8 @@ public class ShipParticleSpawner {
 
         return minecraft.effectRenderer.spawnEffectParticle(
                 particleId,
-                localPosition.x, localPosition.y, localPosition.z,
-                localVelocity.x, localVelocity.y, localVelocity.z,
+                x, y, z,
+                xSpeed, ySpeed, zSpeed,
                 parameters
         );
     }

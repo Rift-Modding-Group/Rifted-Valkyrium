@@ -12,6 +12,7 @@
     "client.entity.MixinEntityOtherPlayerMPInterpolation",
     "client.entity.MixinEntityRunningParticles",
     "client.network.MixinNetHandlerPlayClient",
+    "client.particle.MixinParticle",
     "client.particle.MixinParticleEmitter",
     "client.particle.MixinParticleItemPickup",
     "client.particle.MixinParticleManager",

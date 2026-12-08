@@ -49,3 +49,9 @@ Thumbs.db
 
 # Generated wiki asset renders
 /wiki-renders/
+
+# JUnit tests
+/src/test/
+
+# Agent skills
+/skills/
