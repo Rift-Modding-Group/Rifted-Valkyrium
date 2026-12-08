@@ -49,7 +49,6 @@ public class PhysXBlockBreakingHandler implements Consumer<PhysXWorldBackend.Col
             if (!PhysicsUtils.isShipBreakableBlock(currentState)) return;
 
             //todo: allow events to handle this further
-            //will be tricky tho as this aint le main game thread
             IBlockState breakState = PhysicsUtils.getShipReplacementBlock(currentState);
             world.destroyBlock(pos, true);
             if (breakState != null) world.setBlockState(pos, breakState);

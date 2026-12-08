@@ -2,10 +2,12 @@ package valkyrienwarfare.api;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3dc;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -56,6 +58,11 @@ public interface IShipData {
      * @return If physics is enabled on the {@link IPhysicsEntity}
      * */
     boolean isPhysicsEnabled();
+
+    /**
+     * @return An immutable {@link Set<BlockPos>} containing all non-air positions on the ship
+     * */
+    @NotNull Set<BlockPos> getBlockPositionSet();
 
     /**
      * @return the {@link UUID} of the {@link Entity} thie ship is pegged to, or a nil value if none exists.

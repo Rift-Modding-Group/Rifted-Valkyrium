@@ -223,12 +223,12 @@ public class ShipData implements IShipData {
 
     @Nullable
     public IBlockPosSetAABB getBlockPositions() {
-        return blockPositions;
+        return this.blockPositions;
     }
 
     @Nullable
     public IBlockPosSet getActiveForcePositions() {
-        return activeForcePositions;
+        return this.activeForcePositions;
     }
 
     public ShipTransform getShipTransform() {
@@ -377,5 +377,11 @@ public class ShipData implements IShipData {
     public double getMass() {
         if (this.inertiaData == null) return 0D;
         return this.inertiaData.getGameTickMass();
+    }
+
+    @NotNull
+    public Set<BlockPos> getBlockPositionSet() {
+        if (this.blockPositions == null) return Set.of();
+        return Set.copyOf(this.blockPositions);
     }
 }

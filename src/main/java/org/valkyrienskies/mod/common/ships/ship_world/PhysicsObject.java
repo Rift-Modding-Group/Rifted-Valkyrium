@@ -160,8 +160,9 @@ public class PhysicsObject implements IPhysicsEntity {
         if (!world.isRemote && initial.entityAttachment != null) {
             Entity carrier = this.getEntityPeggedTo();
             if (carrier != null) {
-                ShipTransform transform = initial.entityAttachment.createTransform(carrier,
-                        initial.getEntityAttachmentPoint(), initial.getShipTransform().getCenterCoord());
+                ShipTransform transform = initial.entityAttachment.createTransform(
+                        carrier, initial.getEntityAttachmentPoint(), initial.getShipTransform().getCenterCoord()
+                );
                 initial.setShipTransform(transform);
                 initial.setPrevTickShipTransform(transform);
             }
