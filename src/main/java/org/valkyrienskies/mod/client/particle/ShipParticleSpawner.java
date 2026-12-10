@@ -40,6 +40,8 @@ public class ShipParticleSpawner {
             double x, double y, double z, double xSpeed, double ySpeed, double zSpeed,
             int... parameters
     ) {
+        if (!source.world.isRemote) return false;
+
         ShipData shipData = EntityDraggable.getActiveShip(source);
         IPhysObjectWorld physObjectWorld = ValkyrienUtils.getPhysObjWorld(source.world);
         if (shipData == null || physObjectWorld == null) return false;
@@ -61,6 +63,8 @@ public class ShipParticleSpawner {
             double x, double y, double z, double xSpeed, double ySpeed, double zSpeed,
             int... parameters
     ) {
+        if (!world.isRemote) return new SpawnResult(false, null);
+
         ResolvedShip resolvedShip = ShipParticleResolver.resolve(world, x, y, z);
         if (resolvedShip == null) return new SpawnResult(false, null);
 
@@ -116,6 +120,9 @@ public class ShipParticleSpawner {
             double x, double y, double z, double xSpeed, double ySpeed, double zSpeed,
             int... parameters
     ) {
+        if (!world.isRemote) return null;
+        if (!(ValkyrienUtils.getPhysObjWorld(world) instanceof WorldClientShipManager manager)) return null;
+
         Minecraft minecraft = Minecraft.getMinecraft();
         Entity camera = minecraft.getRenderViewEntity();
         if (camera == null || minecraft.effectRenderer == null) return null;
@@ -144,7 +151,7 @@ public class ShipParticleSpawner {
                 parameters
         );
         if (particle != null) {
-            getShipParticles(world).put(
+            manager.shipParticles.put(
                     particle, new ShipParticleAnchor(ship, ShipParticleAnchor.shouldAdvanceOnTick(particle))
             );
         }
