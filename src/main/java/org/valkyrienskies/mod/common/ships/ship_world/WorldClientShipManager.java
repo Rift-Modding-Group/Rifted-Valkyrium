@@ -2,9 +2,11 @@ package org.valkyrienskies.mod.common.ships.ship_world;
 
 import com.google.common.collect.ImmutableList;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import org.valkyrienskies.mod.client.particle.ShipParticleAnchor;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.client.render.ShipDynamicLighting;
 import org.valkyrienskies.mod.common.config.VSConfig;
@@ -17,6 +19,8 @@ import javax.annotation.Nullable;
 import java.util.*;
 
 public class WorldClientShipManager implements IPhysObjectWorld {
+    @Nonnull
+    public Map<Particle, ShipParticleAnchor> shipParticles = new WeakHashMap<>();
     public ShipDynamicLighting dynamicLighting = new ShipDynamicLighting();
     private final World world;
     private final Map<UUID, PhysicsObject> loadedShips;
@@ -97,6 +101,7 @@ public class WorldClientShipManager implements IPhysObjectWorld {
 
     @Override
     public void onWorldUnload() {
+        this.shipParticles.clear();
         for (PhysicsObject physicsObject : this.loadedShips.values()) {
             physicsObject.getPhysicsCollideWith().close();
         }

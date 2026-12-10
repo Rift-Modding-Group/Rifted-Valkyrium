@@ -15,13 +15,25 @@ import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.ships.ship_world.ShipParticleResolver;
 import org.valkyrienskies.mod.common.ships.ship_world.ShipParticleResolver.ResolvedShip;
+import org.valkyrienskies.mod.common.ships.ship_world.WorldClientShipManager;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
+
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * Spawns particles associated with moving ships while preserving vanilla visibility settings.
  */
 public class ShipParticleSpawner {
+    @NotNull
+    public static Map<Particle, ShipParticleAnchor> getShipParticles(@Nullable World world) {
+        if (ValkyrienUtils.getPhysObjWorld(world) instanceof WorldClientShipManager manager) {
+            return manager.shipParticles;
+        }
+        return Collections.emptyMap();
+    }
+
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public static boolean spawnForEntity(
             @NotNull Entity source, @NotNull EnumParticleTypes particleType,
@@ -122,12 +134,21 @@ public class ShipParticleSpawner {
         double distanceSquared = distanceX * distanceX + distanceY * distanceY + distanceZ * distanceZ;
         if (!ignoreRange && (distanceSquared > 1024D || particleLevel > 1)) return null;
 
-        return minecraft.effectRenderer.spawnEffectParticle(
+        Vector3d spawnPosition = new Vector3d(x, y, z);
+        Vector3d spawnVelocity = new Vector3d(xSpeed, ySpeed, zSpeed);
+        if (localCoordinates) transformToWorld(ship, particleId, spawnPosition, spawnVelocity);
+        Particle particle = minecraft.effectRenderer.spawnEffectParticle(
                 particleId,
-                x, y, z,
-                xSpeed, ySpeed, zSpeed,
+                spawnPosition.x, spawnPosition.y, spawnPosition.z,
+                spawnVelocity.x, spawnVelocity.y, spawnVelocity.z,
                 parameters
         );
+        if (particle != null) {
+            getShipParticles(world).put(
+                    particle, new ShipParticleAnchor(ship, ShipParticleAnchor.shouldAdvanceOnTick(particle))
+            );
+        }
+        return particle;
     }
 
     public record SpawnResult(boolean handled, @Nullable Particle particle) {}

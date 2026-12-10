@@ -27,9 +27,7 @@ import org.valkyrienskies.mod.common.ships.ship_world.ShipParticleResolver.Resol
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
 
-import java.util.Map;
 import java.util.Optional;
-import java.util.WeakHashMap;
 
 /**
  * Anchors ship particles to the ship's translational position while simulating and orienting
@@ -38,9 +36,6 @@ import java.util.WeakHashMap;
 @Mixin(ParticleManager.class)
 public abstract class MixinParticleManager {
 
-    @Unique
-    @NotNull
-    private Map<Particle, ShipParticleAnchor> shipParticles = new WeakHashMap<>();
     @Unique
     @NotNull
     private Vector3d renderPosition = new Vector3d();
@@ -77,7 +72,7 @@ public abstract class MixinParticleManager {
                 parameters
         );
         if (particle != null) {
-            this.shipParticles.put(
+            ShipParticleSpawner.getShipParticles(world).put(
                     particle,
                     new ShipParticleAnchor(resolvedShip.ship(), ShipParticleAnchor.shouldAdvanceOnTick(particle))
             );
@@ -91,7 +86,7 @@ public abstract class MixinParticleManager {
             callbackInfoReturnable.cancel();
             return;
         }
-        if (this.shipParticles.containsKey(effect)) return;
+        if (ShipParticleSpawner.getShipParticles(effect.world).containsKey(effect)) return;
 
         BlockPos pos = new BlockPos(effect.posX, effect.posY, effect.posZ);
         Optional<PhysicsObject> physicsObject = ValkyrienUtils.getPhysoManagingBlock(effect.world, pos);
@@ -111,19 +106,14 @@ public abstract class MixinParticleManager {
             effect.motionX = velocity.x;
             effect.motionY = velocity.y;
             effect.motionZ = velocity.z;
-            this.shipParticles.put(effect, new ShipParticleAnchor(ship, ShipParticleAnchor.shouldAdvanceOnTick(effect)));
+            ShipParticleSpawner.getShipParticles(effect.world).put(effect, new ShipParticleAnchor(ship, ShipParticleAnchor.shouldAdvanceOnTick(effect)));
             return;
         }
-
-        PhysicsObject worldShip = ShipParticleResolver.findWorldShip(effect.world, effect.posX, effect.posY, effect.posZ);
-        if (worldShip == null) return;
-
-        this.shipParticles.put(effect, new ShipParticleAnchor(worldShip, ShipParticleAnchor.shouldAdvanceOnTick(effect)));
     }
 
     @Inject(method = "tickParticle", at = @At("HEAD"))
     private void advanceShipParticlePosition(@NotNull Particle particle, @NotNull CallbackInfo callbackInfo) {
-        ShipParticleAnchor anchor = this.shipParticles.get(particle);
+        ShipParticleAnchor anchor = ShipParticleSpawner.getShipParticles(particle.world).get(particle);
         if (anchor == null) return;
 
         Vector3d tickDelta = anchor.advanceTickOffset(this.renderPosition);
@@ -140,7 +130,7 @@ public abstract class MixinParticleManager {
 
     @Inject(method = "clearEffects", at = @At("HEAD"))
     private void clearShipParticles(@Nullable World world, @NotNull CallbackInfo callbackInfo) {
-        this.shipParticles.clear();
+        ShipParticleSpawner.getShipParticles(world).clear();
     }
 
     /**
@@ -167,7 +157,7 @@ public abstract class MixinParticleManager {
             @NotNull Particle particle, BufferBuilder buffer, Entity camera, float partialTicks,
             float rotationX, float rotationZ, float rotationYZ, float rotationXY, float rotationXZ
     ) {
-        ShipParticleAnchor anchor = this.shipParticles.get(particle);
+        ShipParticleAnchor anchor = ShipParticleSpawner.getShipParticles(particle.world).get(particle);
         if (anchor == null) {
             particle.renderParticle(buffer, camera, partialTicks, rotationX, rotationZ, rotationYZ, rotationXY, rotationXZ);
             return;
