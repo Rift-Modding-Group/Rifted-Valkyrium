@@ -24,6 +24,7 @@ import java.util.BitSet;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -141,6 +142,16 @@ public class ShipLighting {
      */
     @NotNull
     public static Collection<Chunk> relightWorldChunks(@NotNull World world, @NotNull Collection<Chunk> changedChunks) {
+        return relightWorldChunks(world, changedChunks, List.of());
+    }
+
+    /**
+     * Rebuilds terrain skylight and rechecks block light at the relocated positions.
+     */
+    @NotNull
+    public static Collection<Chunk> relightWorldChunks(
+            @NotNull World world, @NotNull Collection<Chunk> changedChunks, @NotNull Iterable<BlockPos> changedPositions
+    ) {
         TLongObjectHashMap<Chunk> affectedChunks = new TLongObjectHashMap<>();
         for (Chunk chunk : changedChunks) {
             affectedChunks.put(ChunkPos.asLong(chunk.x, chunk.z), chunk);
@@ -152,6 +163,10 @@ public class ShipLighting {
             }
         }
         rebuildSkylight(world, affectedChunks.valueCollection(), true);
+        // Propagate block light after every relocated block has reached its final state.
+        for (BlockPos position : changedPositions) {
+            if (!world.isOutsideBuildHeight(position)) world.checkLightFor(EnumSkyBlock.BLOCK, position);
+        }
         return affectedChunks.valueCollection();
     }
 

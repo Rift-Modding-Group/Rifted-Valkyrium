@@ -457,7 +457,7 @@ public class WorldServerShipManager implements IPhysObjectWorld {
             }
 
             // Rebuild the exposed terrain and its loaded margin before publishing the ship.
-            Collection<Chunk> relitSourceChunks = ShipLighting.relightWorldChunks(this.world, sourceChunksMap.valueCollection());
+            Collection<Chunk> relitSourceChunks = ShipLighting.relightWorldChunks(this.world, sourceChunksMap.valueCollection(), sourcePositions);
             for (Chunk sourceChunk : sourceChunksMap.valueCollection()) {
                 sourceChunk.checkLight();
             }
