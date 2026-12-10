@@ -45,6 +45,7 @@ public class ShipFluidBoundaryRenderer {
     private long worldTick = Long.MIN_VALUE;
     private TextureAtlasSprite atlasStamp;
     private final Map<BlockRenderLayer, BufferBuilder.State> layers = new EnumMap<>(BlockRenderLayer.class);
+    private Map<BlockRenderLayer, BufferBuilder> builders = new EnumMap<>(BlockRenderLayer.class);
 
     public static void render(ShipFluidBoundaryRenderer renderer, PhysicsObject ship, BlockRenderLayer layer, BlockPos offset) {
         ShipWaterVolume.Snapshot current = ship.getWaterVolume().getSnapshot();
@@ -61,7 +62,9 @@ public class ShipFluidBoundaryRenderer {
             renderer.transform.set(renderTransform.getSubspaceToGlobal());
             renderer.atlasStamp = stamp;
             renderer.layers.clear();
-            Map<BlockRenderLayer, BufferBuilder> builders = new EnumMap<>(BlockRenderLayer.class);
+            for (BufferBuilder builder : renderer.builders.values()) {
+                builder.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
+            }
             for (Face face : build(world, current, renderTransform, renderer.faces)) {
                 Fluid fluid = FluidRegistry.lookupFluidForBlock(face.state().getBlock());
                 if (face.state().getBlock() instanceof IFluidBlock block) fluid = block.getFluid();
@@ -77,14 +80,24 @@ public class ShipFluidBoundaryRenderer {
                 int light = ShipLighting.getWorldLight(world, face.worldPos(), fluid.getLuminosity(world, face.worldPos()));
                 for (BlockRenderLayer target : BlockRenderLayer.values()) {
                     if (!face.state().getBlock().canRenderInLayer(face.state(), target)) continue;
-                    BufferBuilder builder = builders.computeIfAbsent(target, ignored -> {
+                    BufferBuilder builder = renderer.builders.computeIfAbsent(target, ignored -> {
                         BufferBuilder buffer = new BufferBuilder(4096);
                         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
                         return buffer;
                     });
-                    for (int triangle = 1; triangle < face.vertices().size() - 1; triangle++) {
-                        for (int corner : new int[]{0, triangle, triangle + 1, triangle + 1}) {
-                            Vector3d point = face.vertices().get(corner);
+                    int vertexCount = face.vertices().size();
+                    int triangles = vertexCount - 2;
+                    if (vertexCount == 4) triangles = 1;
+                    for (int triangle = 1; triangle <= triangles; triangle++) {
+                        for (int corner = 0; corner < 4; corner++) {
+                            int vertex;
+                            if (vertexCount == 4) vertex = corner;
+                            else vertex = switch (corner) {
+                                case 0 -> 0;
+                                case 1 -> triangle;
+                                default -> triangle + 1;
+                            };
+                            Vector3d point = face.vertices().get(vertex);
                             double u;
                             double v;
                             if (face.side().getAxis() == EnumFacing.Axis.X) u = point.z - face.localPos().getZ();
@@ -99,8 +112,10 @@ public class ShipFluidBoundaryRenderer {
                     }
                 }
             }
-            for (Map.Entry<BlockRenderLayer, BufferBuilder> entry : builders.entrySet()) {
-                renderer.layers.put(entry.getKey(), entry.getValue().getVertexState());
+            for (Map.Entry<BlockRenderLayer, BufferBuilder> entry : renderer.builders.entrySet()) {
+                if (entry.getValue().getVertexCount() > 0) {
+                    renderer.layers.put(entry.getKey(), entry.getValue().getVertexState());
+                }
                 entry.getValue().finishDrawing();
             }
         }
@@ -134,24 +149,34 @@ public class ShipFluidBoundaryRenderer {
     public static List<Face> build(World world, ShipWaterVolume.Snapshot snapshot, ShipTransform transform, int[] faces) {
         List<Face> surfaces = new ArrayList<>();
         Long2ObjectOpenHashMap<ShipWaterVolume.FluidSample> samples = new Long2ObjectOpenHashMap<>();
+        Vector3d[] polygon = new Vector3d[4];
+        Vector3d[] clipped = new Vector3d[10];
+        Vector3d[] scratch = new Vector3d[10];
+        for (int i = 0; i < 10; i++) {
+            if (i < 4) polygon[i] = new Vector3d();
+            clipped[i] = new Vector3d();
+            scratch[i] = new Vector3d();
+        }
+        Vector3d minimum = new Vector3d();
+        Vector3d maximum = new Vector3d();
+        Vector3d firstEdge = new Vector3d();
+        Vector3d secondEdge = new Vector3d();
         for (int encoded : faces) {
             int index = encoded / 6;
             EnumFacing side = EnumFacing.byIndex(encoded % 6);
             BlockPos pos = snapshot.origin().add(index % snapshot.sizeX(), index / snapshot.sizeX() % snapshot.sizeY(),
                     index / (snapshot.sizeX() * snapshot.sizeY()));
             int axis = switch (side.getAxis()) { case X -> 0; case Y -> 1; case Z -> 2; };
-            List<Vector3d> polygon = new ArrayList<>(4);
-            Vector3d minimum = new Vector3d(Double.MAX_VALUE);
-            Vector3d maximum = new Vector3d(-Double.MAX_VALUE);
+            minimum.set(Double.MAX_VALUE);
+            maximum.set(-Double.MAX_VALUE);
             for (int corner = 0; corner < 4; corner++) {
                 int ordered = side.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE ? 3 - corner : corner;
-                Vector3d point = new Vector3d(pos.getX(), pos.getY(), pos.getZ());
+                Vector3d point = polygon[corner].set(pos.getX(), pos.getY(), pos.getZ());
                 point.setComponent(axis, point.get(axis) + (side.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE ? 1D : 0D));
                 if (ordered == 1 || ordered == 2) point.setComponent((axis + 1) % 3, point.get((axis + 1) % 3) + 1D);
                 if (ordered >= 2) point.setComponent((axis + 2) % 3, point.get((axis + 2) % 3) + 1D);
                 point.add(side.getXOffset() * 0.0001D, side.getYOffset() * 0.0001D, side.getZOffset() * 0.0001D);
                 transform.getSubspaceToGlobal().transformPosition(point);
-                polygon.add(point);
                 minimum.min(point);
                 maximum.max(point);
             }
@@ -163,22 +188,36 @@ public class ShipFluidBoundaryRenderer {
                         if (!samples.containsKey(key)) samples.put(key, ShipWaterVolume.fluidSample(world, worldPos));
                         ShipWaterVolume.FluidSample fluid = samples.get(key);
                         if (fluid == null) continue;
-                        List<Vector3d> clipped = polygon;
-                        for (int component = 0; component < 3 && clipped.size() >= 3; component++) {
+                        int count = 4;
+                        for (int i = 0; i < count; i++) clipped[i].set(polygon[i]);
+                        // A convex quad gains at most one vertex per clipping plane.
+                        for (int component = 0; component < 3 && count >= 3; component++) {
                             double lower = switch (component) { case 0 -> x; case 1 -> fluid.minY(); default -> z; };
                             double upper = switch (component) { case 0 -> x + 1D; case 1 -> fluid.maxY(); default -> z + 1D; };
-                            clipped = clip(clipped, component, lower, true);
-                            if (clipped.size() >= 3) clipped = clip(clipped, component, upper, false);
+                            if (lower > minimum.get(component)) {
+                                count = clip(clipped, count, component, lower, true, scratch);
+                                Vector3d[] swap = clipped;
+                                clipped = scratch;
+                                scratch = swap;
+                            }
+                            if (count >= 3 && upper < maximum.get(component)) {
+                                count = clip(clipped, count, component, upper, false, scratch);
+                                Vector3d[] swap = clipped;
+                                clipped = scratch;
+                                scratch = swap;
+                            }
                         }
-                        if (clipped.size() < 3) continue;
+                        if (count < 3) continue;
                         double area = 0D;
-                        for (int i = 1; i < clipped.size() - 1; i++) {
-                            area += new Vector3d(clipped.get(i)).sub(clipped.getFirst())
-                                    .cross(new Vector3d(clipped.get(i + 1)).sub(clipped.getFirst())).length();
+                        for (int i = 1; i < count - 1; i++) {
+                            area += firstEdge.set(clipped[i]).sub(clipped[0])
+                                    .cross(secondEdge.set(clipped[i + 1]).sub(clipped[0])).length();
                         }
                         if (area < 0.00000001D) continue;
-                        List<Vector3d> local = new ArrayList<>(clipped.size());
-                        for (Vector3d point : clipped) local.add(transform.getGlobalToSubspace().transformPosition(point, new Vector3d()));
+                        List<Vector3d> local = new ArrayList<>(count);
+                        for (int i = 0; i < count; i++) {
+                            local.add(transform.getGlobalToSubspace().transformPosition(clipped[i], new Vector3d()));
+                        }
                         surfaces.add(new Face(fluid.state(), worldPos, pos, side, local));
                     }
                 }
@@ -187,22 +226,23 @@ public class ShipFluidBoundaryRenderer {
         return surfaces;
     }
 
-    private static List<Vector3d> clip(List<Vector3d> polygon, int axis, double boundary, boolean lower) {
-        List<Vector3d> clipped = new ArrayList<>();
-        Vector3d previous = polygon.getLast();
+    private static int clip(Vector3d[] polygon, int count, int axis, double boundary, boolean lower, Vector3d[] clipped) {
+        int size = 0;
+        Vector3d previous = polygon[count - 1];
         double previousDistance = previous.get(axis) - boundary;
         if (!lower) previousDistance = -previousDistance;
-        for (Vector3d point : polygon) {
+        for (int i = 0; i < count; i++) {
+            Vector3d point = polygon[i];
             double distance = point.get(axis) - boundary;
             if (!lower) distance = -distance;
-            if ((distance >= 0D) != (previousDistance >= 0D)) {
-                clipped.add(new Vector3d(previous).lerp(point, previousDistance / (previousDistance - distance)));
+            if ((distance > 0D && previousDistance < 0D) || (distance < 0D && previousDistance > 0D)) {
+                clipped[size++].set(previous).lerp(point, previousDistance / (previousDistance - distance));
             }
-            if (distance >= 0D) clipped.add(point);
+            if (distance >= 0D) clipped[size++].set(point);
             previous = point;
             previousDistance = distance;
         }
-        return clipped;
+        return size;
     }
 
     public record Face(IBlockState state, BlockPos worldPos, BlockPos localPos, EnumFacing side, List<Vector3d> vertices) {}

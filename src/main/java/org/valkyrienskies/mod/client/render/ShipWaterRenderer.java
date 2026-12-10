@@ -1,6 +1,8 @@
 package org.valkyrienskies.mod.client.render;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ActiveRenderInfo;
+import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
@@ -17,11 +19,15 @@ import org.joml.Vector3d;
 import org.joml.Vector4d;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.ARBTimerQuery;
+import org.lwjgl.opengl.NVFogDistance;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
+import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.client.compat.FairyLightsLighting;
 import org.valkyrienskies.mod.common.ships.fluids.ShipWaterVolume;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
@@ -46,6 +52,8 @@ import java.util.Comparator;
 @ParametersAreNonnullByDefault
 public class ShipWaterRenderer {
     private int program;
+    private int previousProgram;
+    private int uniformProgram;
     private int texture;
     private int spriteTexture;
     private int previousSpriteTexture;
@@ -60,10 +68,101 @@ public class ShipWaterRenderer {
     private boolean failed;
     private boolean warnedShader;
     private List<ShipWaterVolume.Snapshot> uploaded = List.of();
-    private Map<String, Integer> uniforms = new HashMap<>();
-    private FloatBuffer modelView = BufferUtils.createFloatBuffer(16);
+    private final Map<String, Integer> uniforms = new HashMap<>();
+    private final FloatBuffer modelView = BufferUtils.createFloatBuffer(16);
     private FloatBuffer metadata = BufferUtils.createFloatBuffer(16);
-    private FloatBuffer lightData = BufferUtils.createFloatBuffer(ShipDynamicLighting.MAX_SHADER_LIGHTS * 4);
+    private final FloatBuffer lightData = BufferUtils.createFloatBuffer(ShipDynamicLighting.MAX_SHADER_LIGHTS * 4);
+
+    private int[] diagnosticQueries;
+    private long[] diagnosticCpu = new long[4];
+    private boolean diagnosticRecording;
+    private boolean diagnosticPending;
+    private boolean diagnosticAnnounced;
+    private long diagnosticNext;
+    private String diagnosticView;
+    private String diagnosticBefore;
+    private String diagnosticAfter;
+
+    /** Samples one translucent pass without waiting for GPU timestamp results. */
+    public static void diagnose(ShipWaterRenderer renderer, Entity view, BlockRenderLayer layer, int stage, float partialTicks) {
+        if (layer != BlockRenderLayer.TRANSLUCENT) return;
+        if (!VSConfig.showAnnoyingDebugOutput) {
+            if (stage == 0) {
+                if (renderer.diagnosticQueries != null) {
+                    for (int query : renderer.diagnosticQueries) GL15.glDeleteQueries(query);
+                    renderer.diagnosticQueries = null;
+                }
+                renderer.diagnosticRecording = false;
+                renderer.diagnosticPending = false;
+                renderer.diagnosticAnnounced = false;
+                renderer.diagnosticNext = 0;
+            }
+            return;
+        }
+        if (stage == 0) {
+            renderer.diagnosticRecording = false;
+            if (renderer.diagnosticPending) {
+                if (renderer.diagnosticQueries != null
+                        && GL15.glGetQueryObjecti(renderer.diagnosticQueries[3], GL15.GL_QUERY_RESULT_AVAILABLE) == 0) return;
+                String gpu = "unsupported";
+                if (renderer.diagnosticQueries != null) {
+                    long start = ARBTimerQuery.glGetQueryObjectui64(renderer.diagnosticQueries[0], GL15.GL_QUERY_RESULT);
+                    long setup = ARBTimerQuery.glGetQueryObjectui64(renderer.diagnosticQueries[1], GL15.GL_QUERY_RESULT);
+                    long ships = ARBTimerQuery.glGetQueryObjectui64(renderer.diagnosticQueries[2], GL15.GL_QUERY_RESULT);
+                    long world = ARBTimerQuery.glGetQueryObjectui64(renderer.diagnosticQueries[3], GL15.GL_QUERY_RESULT);
+                    gpu = (setup - start) / 1_000_000D + "/" + (ships - setup) / 1_000_000D + "/" + (world - ships) / 1_000_000D;
+                }
+                ValkyrienSkiesMod.LOGGER.info("[WaterDiag] {} CPU-ms(setup/ships/world)={}/{}/{} GPU-ms(setup/ships/world)={} before=[{}] after=[{}]",
+                        renderer.diagnosticView,
+                        (renderer.diagnosticCpu[1] - renderer.diagnosticCpu[0]) / 1_000_000D,
+                        (renderer.diagnosticCpu[2] - renderer.diagnosticCpu[1]) / 1_000_000D,
+                        (renderer.diagnosticCpu[3] - renderer.diagnosticCpu[2]) / 1_000_000D,
+                        gpu, renderer.diagnosticBefore, renderer.diagnosticAfter);
+                renderer.diagnosticPending = false;
+            }
+            long now = System.nanoTime();
+            if (renderer.diagnosticNext != 0 && now - renderer.diagnosticNext < 0) return;
+            if (!renderer.diagnosticAnnounced) {
+                ValkyrienSkiesMod.LOGGER.info("[WaterDiag] version=1 GPU={} GL={} Celeritas={} Nothirium={} Chibi={}",
+                        GL11.glGetString(GL11.GL_RENDERER), GL11.glGetString(GL11.GL_VERSION),
+                        Loader.isModLoaded("celeritas"), Loader.isModLoaded("nothirium"), Loader.isModLoaded("loliasm"));
+                renderer.diagnosticAnnounced = true;
+            }
+            if (renderer.diagnosticQueries == null
+                    && (GLContext.getCapabilities().GL_ARB_timer_query || GLContext.getCapabilities().OpenGL33)) {
+                renderer.diagnosticQueries = new int[4];
+                for (int i = 0; i < 4; i++) renderer.diagnosticQueries[i] = GL15.glGenQueries();
+            }
+            renderer.diagnosticView = "fps=" + Minecraft.getDebugFPS() + " pitch=" + view.rotationPitch
+                    + " yaw=" + view.rotationYaw + " camera="
+                    + ActiveRenderInfo.getBlockStateAtEntityViewpoint(view.world, view, partialTicks).getBlock().getRegistryName();
+            renderer.diagnosticRecording = true;
+            renderer.diagnosticNext = now + 1_000_000_000L;
+        }
+        if (!renderer.diagnosticRecording) return;
+        renderer.diagnosticCpu[stage] = System.nanoTime();
+        if (renderer.diagnosticQueries != null) ARBTimerQuery.glQueryCounter(renderer.diagnosticQueries[stage], ARBTimerQuery.GL_TIMESTAMP);
+        if (stage == 2 || stage == 3) {
+            int activeTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+            GL13.glActiveTexture(GL13.GL_TEXTURE2);
+            int volume = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            GL13.glActiveTexture(GL13.GL_TEXTURE3);
+            int sprites = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            GL13.glActiveTexture(activeTexture);
+            int radial = 0;
+            if (GLContext.getCapabilities().GL_NV_fog_distance) radial = GL11.glGetInteger(NVFogDistance.GL_FOG_DISTANCE_MODE_NV);
+            String state = "shader=" + GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)
+                    + " volumeTex=" + volume + " spriteTex=" + sprites + " fog=" + GL11.glIsEnabled(GL11.GL_FOG)
+                    + "/" + GL11.glGetInteger(GL11.GL_FOG_MODE) + "/" + GL11.glGetFloat(GL11.GL_FOG_DENSITY)
+                    + " radial=" + radial;
+            if (stage == 2) renderer.diagnosticBefore = state;
+            else {
+                renderer.diagnosticAfter = state;
+                renderer.diagnosticRecording = false;
+                renderer.diagnosticPending = true;
+            }
+        }
+    }
 
     public static void begin(ShipWaterRenderer renderer, IPhysObjectWorld manager, ICamera camera, Entity view, double partialTicks) {
         if (renderer.failed) return;
@@ -115,7 +214,9 @@ public class ShipWaterRenderer {
             renderer.uploaded = List.of();
             return;
         }
-        if (GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) != 0) {
+        int incomingProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        if (incomingProgram != 0 && (GL20.glGetUniformLocation(incomingProgram, "volumes") < 0
+                || GL20.glGetUniformLocation(incomingProgram, "clipFluids") < 0)) {
             if (!renderer.warnedShader) {
                 ValkyrienSkiesMod.LOGGER.warn("Ship fluid cutouts require the fixed-function terrain renderer; an external shader is active.");
                 renderer.warnedShader = true;
@@ -127,9 +228,14 @@ public class ShipWaterRenderer {
             for (int shaderType : new int[]{GL20.GL_VERTEX_SHADER, GL20.GL_FRAGMENT_SHADER}) {
                 String extension = shaderType == GL20.GL_VERTEX_SHADER ? "vert" : "frag";
                 int shader = GL20.glCreateShader(shaderType);
-                try (InputStream stream = ShipWaterRenderer.class.getResourceAsStream("/assets/valkyrienskies/shaders/ship_water." + extension)) {
-                    if (stream == null) throw new IOException("Missing ship fluid shader");
-                    GL20.glShaderSource(shader, new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+                String commonFile = "ship_water_fragment.glsl";
+                if (shaderType == GL20.GL_VERTEX_SHADER) commonFile = "ship_water_vertex.glsl";
+                try (InputStream stream = ShipWaterRenderer.class.getResourceAsStream("/assets/valkyrienskies/shaders/ship_water." + extension);
+                     InputStream common = ShipWaterRenderer.class.getResourceAsStream("/assets/valkyrienskies/shaders/" + commonFile)) {
+                    if (stream == null || common == null) throw new IOException("Missing ship fluid shader");
+                    String source = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                            .replace("#include \"ship_water.glsl\"", new String(common.readAllBytes(), StandardCharsets.UTF_8));
+                    GL20.glShaderSource(shader, source);
                     GL20.glCompileShader(shader);
                     if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == 0) throw new IOException(GL20.glGetShaderInfoLog(shader, 8192));
                     GL20.glAttachShader(renderer.program, shader);
@@ -152,13 +258,21 @@ public class ShipWaterRenderer {
                 renderer.failed = true;
                 return;
             }
-            for (String name : new String[]{"atlas", "lightmap", "volumes", "volumeTextureSize", "shipCount",
-                    "firstShipData[0]", "fogMode", "fogEnabled", "fogRadial", "alphaThreshold",
-                    "fluidSprites", "clipFluids", "shipLightCount", "shipLights[0]"}) {
-                renderer.uniforms.put(name, GL20.glGetUniformLocation(renderer.program, name));
-            }
             renderer.maxTextureSize = GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE);
             renderer.textureWidth = Math.min(1024, renderer.maxTextureSize);
+        }
+
+        int activeProgram = renderer.program;
+        if (incomingProgram != 0) activeProgram = incomingProgram;
+        renderer.previousProgram = incomingProgram;
+        if (renderer.uniformProgram != activeProgram) {
+            renderer.uniforms.clear();
+            for (String name : new String[]{"atlas", "lightmap", "volumes", "volumeTextureSize", "shipCount",
+                    "firstShipData[0]", "fogMode", "fogEnabled", "fogRadial", "alphaThreshold",
+                    "fluidSprites", "clipFluids", "shipLightCount", "shipLights[0]", "shipLightMinimum", "shipLightMaximum"}) {
+                renderer.uniforms.put(name, GL20.glGetUniformLocation(activeProgram, name));
+            }
+            renderer.uniformProgram = activeProgram;
         }
 
         renderer.previousActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
@@ -263,7 +377,7 @@ public class ShipWaterRenderer {
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, renderer.textureWidth, renderer.metadataHeight, GL11.GL_RGBA, GL11.GL_FLOAT, metadata);
         }
         GL13.glActiveTexture(renderer.previousActiveTexture);
-        GL20.glUseProgram(renderer.program);
+        GL20.glUseProgram(activeProgram);
         metadata.limit(16);
         GL20.glUniform4(renderer.uniforms.get("firstShipData[0]"), metadata);
         GL20.glUniform1i(renderer.uniforms.get("atlas"), 0);
@@ -271,21 +385,43 @@ public class ShipWaterRenderer {
         GL20.glUniform1i(renderer.uniforms.get("volumes"), 2);
         GL20.glUniform2f(renderer.uniforms.get("volumeTextureSize"), renderer.textureWidth, renderer.textureHeight);
         GL20.glUniform1i(renderer.uniforms.get("shipCount"), ships.size());
-        GL20.glUniform1i(renderer.uniforms.get("fogMode"), GL11.glGetInteger(GL11.GL_FOG_MODE));
-        GL20.glUniform1i(renderer.uniforms.get("fogRadial"), GLContext.getCapabilities().GL_NV_fog_distance ? 1 : 0);
-        GL20.glUniform1i(renderer.uniforms.get("fogEnabled"), GL11.glIsEnabled(GL11.GL_FOG) ? 1 : 0);
-        float alphaThreshold = GL11.glIsEnabled(GL11.GL_ALPHA_TEST) ? GL11.glGetFloat(GL11.GL_ALPHA_TEST_REF) : -1F;
-        GL20.glUniform1f(renderer.uniforms.get("alphaThreshold"), alphaThreshold);
+        if (activeProgram == renderer.program) {
+            GL20.glUniform1i(renderer.uniforms.get("fogMode"), GL11.glGetInteger(GL11.GL_FOG_MODE));
+            GL20.glUniform1i(renderer.uniforms.get("fogRadial"), GLContext.getCapabilities().GL_NV_fog_distance ? 1 : 0);
+            GL20.glUniform1i(renderer.uniforms.get("fogEnabled"), GL11.glIsEnabled(GL11.GL_FOG) ? 1 : 0);
+            float alphaThreshold = GL11.glIsEnabled(GL11.GL_ALPHA_TEST) ? GL11.glGetFloat(GL11.GL_ALPHA_TEST_REF) : -1F;
+            GL20.glUniform1f(renderer.uniforms.get("alphaThreshold"), alphaThreshold);
+        }
         GL20.glUniform1i(renderer.uniforms.get("fluidSprites"), 3);
         GL20.glUniform1i(renderer.uniforms.get("clipFluids"), 0);
         GL20.glUniform1i(renderer.uniforms.get("shipLightCount"), lights.size());
         renderer.lightData.clear();
+        float lightMinimumX = Float.MAX_VALUE;
+        float lightMinimumY = Float.MAX_VALUE;
+        float lightMinimumZ = Float.MAX_VALUE;
+        float lightMaximumX = -Float.MAX_VALUE;
+        float lightMaximumY = -Float.MAX_VALUE;
+        float lightMaximumZ = -Float.MAX_VALUE;
         for (ShipDynamicLighting.Light light : lights) {
             Vector3d eye = cameraToEye.transformPosition(new Vector3d(light.x() - viewX, light.y() - viewY, light.z() - viewZ));
-            renderer.lightData.put((float) eye.x).put((float) eye.y).put((float) eye.z).put(light.level());
+            float x = (float) eye.x;
+            float y = (float) eye.y;
+            float z = (float) eye.z;
+            float radius = light.level() + 0.001F;
+            lightMinimumX = Math.min(lightMinimumX, x - radius);
+            lightMinimumY = Math.min(lightMinimumY, y - radius);
+            lightMinimumZ = Math.min(lightMinimumZ, z - radius);
+            lightMaximumX = Math.max(lightMaximumX, x + radius);
+            lightMaximumY = Math.max(lightMaximumY, y + radius);
+            lightMaximumZ = Math.max(lightMaximumZ, z + radius);
+            renderer.lightData.put(x).put(y).put(z).put(light.level());
         }
         renderer.lightData.flip();
-        if (!lights.isEmpty()) GL20.glUniform4(renderer.uniforms.get("shipLights[0]"), renderer.lightData);
+        if (!lights.isEmpty()) {
+            GL20.glUniform4(renderer.uniforms.get("shipLights[0]"), renderer.lightData);
+            GL20.glUniform3f(renderer.uniforms.get("shipLightMinimum"), lightMinimumX, lightMinimumY, lightMinimumZ);
+            GL20.glUniform3f(renderer.uniforms.get("shipLightMaximum"), lightMaximumX, lightMaximumY, lightMaximumZ);
+        }
         renderer.active = true;
     }
 
@@ -295,7 +431,7 @@ public class ShipWaterRenderer {
 
     public static void end(ShipWaterRenderer renderer) {
         if (!renderer.active) return;
-        GL20.glUseProgram(0);
+        GL20.glUseProgram(renderer.previousProgram);
         GL13.glActiveTexture(GL13.GL_TEXTURE2);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, renderer.previousTexture);
         GL13.glActiveTexture(GL13.GL_TEXTURE3);
