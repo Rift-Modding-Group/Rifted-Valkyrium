@@ -8,20 +8,18 @@ import com.pau101.fairylights.server.fastener.connection.type.hanginglights.Ligh
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.joml.Vector3d;
-import org.valkyrienskies.mod.client.render.ShipDynamicLighting;
-import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
+import valkyrienwarfare.api.event.ShipCollectLightsEvent;
 
 import javax.annotation.ParametersAreNonnullByDefault;
-import java.util.List;
 
 @ParametersAreNonnullByDefault
 public class FairyLightsLighting {
-    public static void collectLights(
-            Iterable<Chunk> chunks, ShipTransform tickTransform, ShipTransform renderTransform, float partialTicks,
-            List<ShipDynamicLighting.Light> lights
-    ) {
-        for (Chunk chunk : chunks) {
+    @SubscribeEvent
+    public static void collectLights(ShipCollectLightsEvent event) {
+        float partialTicks = event.partialTicks;
+        for (Chunk chunk : event.chunks) {
             if (chunk == null || !chunk.getWorld().isRemote) continue;
 
             for (TileEntity tile : chunk.getTileEntityMap().values()) {
@@ -39,8 +37,8 @@ public class FairyLightsLighting {
 
                     Vec3d anchor = fastener.getConnectionPoint();
                     Vector3d renderAnchor = new Vector3d(anchor.x, anchor.y, anchor.z);
-                    tickTransform.getGlobalToSubspace().transformPosition(renderAnchor);
-                    renderTransform.getSubspaceToGlobal().transformPosition(renderAnchor);
+                    event.tickWorldToShip.transformPosition(renderAnchor);
+                    event.renderShipToWorld.transformPosition(renderAnchor);
                     Light[] current = strand.getFeatures();
                     Light[] previous = strand.getPrevFeatures();
                     for (int i = 0; i < Math.min(current.length, previous.length); i++) {
@@ -49,7 +47,7 @@ public class FairyLightsLighting {
 
                         Vec3d point = previous[i].getPoint().scale(1D - partialTicks)
                                 .add(current[i].getPoint().scale(partialTicks)).scale(1D / 16D);
-                        lights.add(new ShipDynamicLighting.Light(
+                        event.lights.add(new ShipCollectLightsEvent.Light(
                                 renderAnchor.x + point.x,
                                 renderAnchor.y + point.y,
                                 renderAnchor.z + point.z, level

@@ -12,6 +12,7 @@ import org.valkyrienskies.mod.common.ships.chunk_claims.ShipChunkAllocator;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.WorldClientShipManager;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
+import valkyrienwarfare.api.event.ShipCollectLightsEvent.Light;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -101,6 +102,4 @@ public class ShipDynamicLighting {
         }
         return packedLight & 0xFFFF0000 | block;
     }
-
-    public record Light(double x, double y, double z, int level) {}
 }

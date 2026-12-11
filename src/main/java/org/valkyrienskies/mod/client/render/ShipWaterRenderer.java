@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fml.common.Loader;
@@ -28,12 +29,12 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.config.VSConfig;
-import org.valkyrienskies.mod.client.compat.FairyLightsLighting;
 import org.valkyrienskies.mod.common.ships.fluids.ShipWaterVolume;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.ships.ship_world.WorldClientShipManager;
 import net.minecraft.world.chunk.Chunk;
+import valkyrienwarfare.api.event.ShipCollectLightsEvent;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.io.IOException;
@@ -169,7 +170,7 @@ public class ShipWaterRenderer {
         double viewX = view.lastTickPosX + (view.posX - view.lastTickPosX) * partialTicks;
         double viewY = view.lastTickPosY + (view.posY - view.lastTickPosY) * partialTicks;
         double viewZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * partialTicks;
-        List<ShipDynamicLighting.Light> lights = new ArrayList<>();
+        List<ShipCollectLightsEvent.Light> lights = new ArrayList<>();
         Set<Chunk> retainedChunks = new HashSet<>();
         List<PhysicsObject> ships = new ArrayList<>();
         List<ShipWaterVolume.Snapshot> snapshots = new ArrayList<>();
@@ -179,12 +180,12 @@ public class ShipWaterRenderer {
                         client.dynamicLighting, manager.getWorld(),
                         ship.getClaimedChunkCache(), ship.getShipTransformationManager().getRenderTransform()
                 ));
-                if (Loader.isModLoaded("fairylights")) {
-                    FairyLightsLighting.collectLights(ship.getClaimedChunkCache(),
-                            ship.getShipTransformationManager().getCurrentTickTransform(),
-                            ship.getShipTransformationManager().getRenderTransform(), (float) partialTicks, lights
-                    );
-                }
+                MinecraftForge.EVENT_BUS.post(new ShipCollectLightsEvent(
+                        ship.getClaimedChunkCache(),
+                        ship.getShipTransformationManager().getCurrentTickTransform().getGlobalToSubspace(),
+                        ship.getShipTransformationManager().getRenderTransform().getSubspaceToGlobal(),
+                        (float) partialTicks, lights
+                ));
                 for (Chunk chunk : ship.getClaimedChunkCache()) retainedChunks.add(chunk);
             }
             ShipWaterVolume.Snapshot snapshot = ship.getWaterVolume().getSnapshot();
@@ -401,7 +402,7 @@ public class ShipWaterRenderer {
         float lightMaximumX = -Float.MAX_VALUE;
         float lightMaximumY = -Float.MAX_VALUE;
         float lightMaximumZ = -Float.MAX_VALUE;
-        for (ShipDynamicLighting.Light light : lights) {
+        for (ShipCollectLightsEvent.Light light : lights) {
             Vector3d eye = cameraToEye.transformPosition(new Vector3d(light.x() - viewX, light.y() - viewY, light.z() - viewZ));
             float x = (float) eye.x;
             float y = (float) eye.y;
