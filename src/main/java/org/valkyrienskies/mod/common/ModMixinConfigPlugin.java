@@ -19,6 +19,11 @@ public class ModMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        //special case for celeritas 2.6+
+        //check class resources before Forge constructs its mod list, without loading renderer classes.
+        if (mixinClassName.equals("org.valkyrienskies.mixin.client.renderer.MixinVanillaTerrainCamera")) {
+            return getClass().getClassLoader().getResource("org/taumc/celeritas/mixin/core/terrain/RenderGlobalMixin.class") == null;
+        }
         return switch (mixinClassName.split("\\.")[4]) {
             case "spongeforge" -> Loader.isModLoaded("spongeforge");
             case "rustic" -> Loader.isModLoaded("rustic");
