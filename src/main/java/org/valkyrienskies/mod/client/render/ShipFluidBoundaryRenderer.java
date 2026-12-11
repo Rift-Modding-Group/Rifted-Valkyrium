@@ -45,11 +45,11 @@ public class ShipFluidBoundaryRenderer {
     private long worldTick = Long.MIN_VALUE;
     private TextureAtlasSprite atlasStamp;
     private final Map<BlockRenderLayer, BufferBuilder.State> layers = new EnumMap<>(BlockRenderLayer.class);
-    private Map<BlockRenderLayer, BufferBuilder> builders = new EnumMap<>(BlockRenderLayer.class);
+    private final Map<BlockRenderLayer, BufferBuilder> builders = new EnumMap<>(BlockRenderLayer.class);
 
     public static void render(ShipFluidBoundaryRenderer renderer, PhysicsObject ship, BlockRenderLayer layer, BlockPos offset) {
         ShipWaterVolume.Snapshot current = ship.getWaterVolume().getSnapshot();
-        if (current.air().isEmpty() && current.mask().equals(current.dry())) return;
+        if (current.mask().isEmpty()) return;
         Minecraft minecraft = Minecraft.getMinecraft();
         World world = ship.getWorld();
         ShipTransform renderTransform = ship.getShipTransformationManager().getRenderTransform();

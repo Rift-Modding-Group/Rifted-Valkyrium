@@ -188,8 +188,7 @@ public class ShipWaterRenderer {
                 for (Chunk chunk : ship.getClaimedChunkCache()) retainedChunks.add(chunk);
             }
             ShipWaterVolume.Snapshot snapshot = ship.getWaterVolume().getSnapshot();
-            if ((snapshot.air().isEmpty() && snapshot.mask().equals(snapshot.dry()))
-                    || !ship.getShipRenderer().shouldRender(camera)) continue;
+            if (snapshot.mask().isEmpty() || !ship.getShipRenderer().shouldRender(camera)) continue;
             ships.add(ship);
             snapshots.add(snapshot);
         }

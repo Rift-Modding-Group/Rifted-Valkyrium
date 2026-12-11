@@ -3,6 +3,8 @@ package org.valkyrienskies.mod.common.ships.fluids;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.block.BlockDoor;
 import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.BlockSlab;
+import net.minecraft.block.BlockStairs;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.BlockFaceShape;
 import net.minecraft.block.state.IBlockState;
@@ -32,6 +34,8 @@ import valkyrienwarfare.api.TransformType;
 import javax.annotation.ParametersAreNonnullByDefault;
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.BitSet;
 import java.util.Arrays;
 import java.util.Map;
@@ -58,6 +62,8 @@ public class ShipWaterVolume {
     private int sizeY;
     private int sizeZ;
     private byte[] openFaces = new byte[0];
+    private byte[] hullFaces = new byte[0];
+    private Map<Integer, Integer> partialOpenFaces = new HashMap<>();
     private final BitSet localFluid = new BitSet();
     private final Map<IBlockState, BitSet> localFluids = new HashMap<>();
     private IBlockState[] cellStates = new IBlockState[0];
@@ -131,6 +137,8 @@ public class ShipWaterVolume {
             this.volumeLimitWarned = false;
             this.origin = new BlockPos(bounds.minX, bounds.minY, bounds.minZ);
             this.openFaces = new byte[(int) volume];
+            this.hullFaces = new byte[(int) volume];
+            this.partialOpenFaces.clear();
             this.localFluid.clear();
             this.localFluids.clear();
             this.cellStates = new IBlockState[(int) volume];
@@ -147,6 +155,8 @@ public class ShipWaterVolume {
                 pos.setPos(this.origin.getX() + index % this.sizeX, this.origin.getY() + index / this.sizeX % this.sizeY,
                         this.origin.getZ() + index / (this.sizeX * this.sizeY));
                 byte faces = 63;
+                boolean partialHull = false;
+                this.partialOpenFaces.remove(index);
                 this.localFluid.clear(index);
                 for (BitSet cells : this.localFluids.values()) cells.clear(index);
                 this.cellStates[index] = null;
@@ -162,6 +172,8 @@ public class ShipWaterVolume {
                     }
                     IBlockState state = chunk.getBlockState(pos);
                     IBlockState actual = state.getActualState(world, pos);
+                    partialHull = actual.getBlock() instanceof BlockSlab || actual.getBlock() instanceof BlockStairs;
+                    if (partialHull) this.partialOpenFaces.put(index, openFaceParts(world, pos, actual));
                     this.air.set(index, state.getMaterial() == Material.AIR);
                     IBlockState fluid = state;
                     if (fluidlogged) fluid = FluidloggedAPICompat.getFluidOrReal(world, pos);
@@ -190,8 +202,10 @@ public class ShipWaterVolume {
                 }
                 if (this.openFaces[index] != faces) facesChanged = true;
                 this.openFaces[index] = faces;
+                // Partial hull blocks bound interior spans while retaining their flow apertures.
+                this.hullFaces[index] = partialHull ? 0 : faces;
             }
-            if (facesChanged) this.interior = findInteriorCells(this.sizeX, this.sizeY, this.sizeZ, this.openFaces);
+            if (facesChanged) this.interior = findInteriorCells(this.sizeX, this.sizeY, this.sizeZ, this.openFaces, this.hullFaces);
             this.changedCells.clear();
             this.dirty = false;
         }
@@ -202,6 +216,7 @@ public class ShipWaterVolume {
         byte[] wetFaces = new byte[this.openFaces.length];
         Arrays.fill(wetFaces, (byte) -1);
         Vector3d center = new Vector3d();
+        Vector3d sampleCenter = new Vector3d();
         Vector3d normal = new Vector3d();
         double verticalExtent = 0.5D * (Math.abs(transform.getSubspaceToGlobal().m01())
                 + Math.abs(transform.getSubspaceToGlobal().m11()) + Math.abs(transform.getSubspaceToGlobal().m21()));
@@ -215,22 +230,45 @@ public class ShipWaterVolume {
                 if ((this.openFaces[index] & (1 << side.getIndex())) == 0) continue;
                 normal.set(side.getXOffset(), side.getYOffset(), side.getZOffset());
                 transform.transformDirection(normal, TransformType.SUBSPACE_TO_GLOBAL);
-                double faceBottom = center.y + normal.y * 0.5D - verticalExtent + Math.abs(normal.y) * 0.5D;
-                double sampleX = center.x + normal.x * 0.5001D;
-                double sampleZ = center.z + normal.z * 0.5001D;
-                double faceTop = center.y + normal.y * 0.5D + verticalExtent - Math.abs(normal.y) * 0.5D;
-                for (int endpoint = 0; endpoint < 2; endpoint++) {
-                    double sampleY = endpoint == 0 ? faceBottom + 0.0001D : faceTop - 0.0001D;
-                    BlockPos samplePos = new BlockPos(sampleX, sampleY, sampleZ);
-                    long sample = samplePos.toLong();
-                    if (!this.fluidSamples.containsKey(sample)) this.fluidSamples.put(sample, fluidSample(world, samplePos));
-                    FluidSample fluid = this.fluidSamples.get(sample);
-                    if (fluid == null || !fluid.contains(sampleY)) continue;
-                    wet |= 1 << side.getIndex();
-                    if (!world.isRemote) {
-                        byte[] faces = fluidFaces.computeIfAbsent(flowingState(fluid.state()), ignored -> new byte[this.openFaces.length]);
-                        faces[index] |= (byte) (1 << side.getIndex());
+                int parts = this.partialOpenFaces.getOrDefault(index, 0xFFFFFF) >> (side.getIndex() * 4) & 15;
+                int nx = index % this.sizeX + side.getXOffset();
+                int ny = index / this.sizeX % this.sizeY + side.getYOffset();
+                int nz = index / (this.sizeX * this.sizeY) + side.getZOffset();
+                if (nx >= 0 && nx < this.sizeX && ny >= 0 && ny < this.sizeY && nz >= 0 && nz < this.sizeZ) {
+                    int neighbor = nx + this.sizeX * (ny + this.sizeY * nz);
+                    parts &= this.partialOpenFaces.getOrDefault(neighbor, 0xFFFFFF) >> (side.getOpposite().getIndex() * 4) & 15;
+                }
+                for (int part = 0; part < 4; part++) {
+                    if ((parts & (1 << part)) == 0) continue;
+                    sampleCenter.set(center).fma(0.5D, normal);
+                    double extent = verticalExtent - Math.abs(normal.y) * 0.5D;
+                    if (parts != 15) {
+                        int axis = side.getAxis().ordinal();
+                        sampleCenter.set(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
+                        sampleCenter.add(side.getXOffset() * 0.5D, side.getYOffset() * 0.5D, side.getZOffset() * 0.5D);
+                        sampleCenter.setComponent((axis + 1) % 3, sampleCenter.get((axis + 1) % 3) + ((part & 1) == 0 ? -0.25D : 0.25D));
+                        sampleCenter.setComponent((axis + 2) % 3, sampleCenter.get((axis + 2) % 3) + ((part & 2) == 0 ? -0.25D : 0.25D));
+                        transform.transformPosition(sampleCenter, TransformType.SUBSPACE_TO_GLOBAL);
+                        extent *= 0.5D;
                     }
+                    double faceBottom = sampleCenter.y - extent;
+                    double sampleX = sampleCenter.x + normal.x * 0.0001D;
+                    double sampleZ = sampleCenter.z + normal.z * 0.0001D;
+                    double faceTop = sampleCenter.y + extent;
+                    for (int endpoint = 0; endpoint < 2; endpoint++) {
+                        double sampleY = endpoint == 0 ? faceBottom + 0.0001D : faceTop - 0.0001D;
+                        BlockPos samplePos = new BlockPos(sampleX, sampleY, sampleZ);
+                        long sample = samplePos.toLong();
+                        if (!this.fluidSamples.containsKey(sample)) this.fluidSamples.put(sample, fluidSample(world, samplePos));
+                        FluidSample fluid = this.fluidSamples.get(sample);
+                        if (fluid == null || !fluid.contains(sampleY)) continue;
+                        wet |= 1 << side.getIndex();
+                        if (!world.isRemote) {
+                            byte[] faces = fluidFaces.computeIfAbsent(flowingState(fluid.state()), ignored -> new byte[this.openFaces.length]);
+                            faces[index] |= (byte) (1 << side.getIndex());
+                        }
+                    }
+                    if (parts == 15) break;
                 }
             }
             wetFaces[index] = (byte) wet;
@@ -299,6 +337,35 @@ public class ShipWaterVolume {
         ) {
             this.snapshot = new Snapshot(this.origin, this.sizeX, this.sizeY, this.sizeZ, dry, displacedAir, mask);
         }
+    }
+
+    /**
+     * Quarter-face apertures match the half-block collision geometry of slabs and stairs.
+     * */
+    public static int openFaceParts(World world, BlockPos pos, IBlockState state) {
+        List<AxisAlignedBB> boxes = new ArrayList<>();
+        state.addCollisionBoxToList(world, pos, new AxisAlignedBB(pos), boxes, null, true);
+        int parts = 0;
+        Vector3d point = new Vector3d();
+        for (EnumFacing side : EnumFacing.values()) {
+            int axis = side.getAxis().ordinal();
+            for (int part = 0; part < 4; part++) {
+                point.set(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
+                point.add(side.getXOffset() * 0.4999D, side.getYOffset() * 0.4999D, side.getZOffset() * 0.4999D);
+                point.setComponent((axis + 1) % 3, point.get((axis + 1) % 3) + ((part & 1) == 0 ? -0.25D : 0.25D));
+                point.setComponent((axis + 2) % 3, point.get((axis + 2) % 3) + ((part & 2) == 0 ? -0.25D : 0.25D));
+                boolean blocked = false;
+                for (AxisAlignedBB box : boxes) {
+                    if (point.x > box.minX && point.x < box.maxX && point.y > box.minY && point.y < box.maxY
+                            && point.z > box.minZ && point.z < box.maxZ) {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked) parts |= 1 << (side.getIndex() * 4 + part);
+            }
+        }
+        return parts;
     }
 
     public static boolean canFlowDown(PhysicsObject ship, BlockPos sourcePos) {
@@ -421,8 +488,12 @@ public class ShipWaterVolume {
      * Seeds space spanned by hull blocks on two axes, then follows connected spans to include breaches.
      * */
     public static BitSet findInteriorCells(int sizeX, int sizeY, int sizeZ, byte[] openFaces) {
+        return findInteriorCells(sizeX, sizeY, sizeZ, openFaces, openFaces);
+    }
+
+    public static BitSet findInteriorCells(int sizeX, int sizeY, int sizeZ, byte[] openFaces, byte[] hullFaces) {
         int volume = Math.multiplyExact(Math.multiplyExact(sizeX, sizeY), sizeZ);
-        if (openFaces.length != volume) throw new IllegalArgumentException("Invalid fluid grid");
+        if (openFaces.length != volume || hullFaces.length != volume) throw new IllegalArgumentException("Invalid fluid grid");
         BitSet interior = new BitSet(volume);
         byte[] spannedAxes = new byte[volume];
         BitSet extensions = new BitSet(volume);
@@ -450,7 +521,7 @@ public class ShipWaterVolume {
                     int first = -1;
                     int last = -1;
                     for (int offset = 0; offset < length; offset++) {
-                        int faces = openFaces[base + stride * offset];
+                        int faces = hullFaces[base + stride * offset];
                         if ((faces & axisFaces) == axisFaces) continue;
                         if (first < 0) first = offset;
                         last = offset;
