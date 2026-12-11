@@ -41,7 +41,6 @@ Thumbs.db
 *.hprof
 
 # Mod/Forge related stuff
-/libs/
 /run/
 /run_server/
 
