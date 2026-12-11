@@ -7,8 +7,10 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.MovementInput;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
@@ -33,6 +35,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.lwjgl.opengl.GL11;
 import org.valkyrienskies.mod.common.annotation.LegacyContent;
+import org.valkyrienskies.mod.common.item.ItemShipAssemblerStick;
 import org.valkyrienskies.mod.client.compat.ShipMinimapRenderer;
 import org.valkyrienskies.mod.client.render.GibsModelRegistry;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
@@ -180,7 +183,7 @@ public class EventsClient {
     }
 
     /**
-     * Renders temporary water pump ranges and ship debug bounding boxes.
+     * Renders assembly selections, temporary water pump ranges and ship debug bounding boxes.
      */
     @SubscribeEvent
     public void onRenderWorldLastEvent(RenderWorldLastEvent event) {
@@ -192,6 +195,42 @@ public class EventsClient {
         Vector3dc offset = VSRenderUtils.getEntityPartialPosition(mc.getRenderViewEntity(), partialTicks).negate();
 
         this.renderWaterPumpRanges(world, offset, partialTicks);
+
+        //outline for area assembled by assembler stick
+        if (mc.player != null && !mc.gameSettings.hideGUI) {
+            for (EnumHand hand : EnumHand.values()) {
+                ItemStack stack = mc.player.getHeldItem(hand);
+                if (!(stack.getItem() instanceof ItemShipAssemblerStick)) continue;
+
+                BlockPos target = null;
+                RayTraceResult hit = mc.objectMouseOver;
+                if (hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK
+                        && !ValkyrienUtils.getPhysoManagingBlock(world, hit.getBlockPos()).isPresent()) {
+                    target = hit.getBlockPos();
+                }
+                AxisAlignedBB bounds = ItemShipAssemblerStick.getSelectionBounds(stack, world.provider.getDimension(), target);
+                if (bounds == null) continue;
+
+                GlStateManager.enableBlend();
+                GlStateManager.tryBlendFuncSeparate(
+                        GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                        GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+                GlStateManager.disableTexture2D();
+                GlStateManager.disableLighting();
+                GlStateManager.disableDepth();
+                GlStateManager.depthMask(false);
+                GlStateManager.glLineWidth(8f);
+                RenderGlobal.drawSelectionBoundingBox(bounds.grow(0.002D).offset(offset.x(), offset.y(), offset.z()),
+                        1f, 0f, 0f, 0.8f);
+                GlStateManager.glLineWidth(1f);
+                GlStateManager.depthMask(true);
+                GlStateManager.enableDepth();
+                GlStateManager.enableLighting();
+                GlStateManager.enableTexture2D();
+                GlStateManager.disableBlend();
+                GlStateManager.resetColor();
+            }
+        }
 
         //---debug only stuff here---
         if (!mc.getRenderManager().isDebugBoundingBox() || mc.isReducedDebug()) return;

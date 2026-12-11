@@ -28,6 +28,7 @@ import valkyrienwarfare.api.TransformType;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
+import java.util.UUID;
 
 @ParametersAreNonnullByDefault
 public class ItemPhysicsStick extends BaseItem {
@@ -75,20 +76,26 @@ public class ItemPhysicsStick extends BaseItem {
             tag.removeTag("PhysicsSneaking");
             return;
         }
+        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
+        PhysicsObject selected = null;
+        if (selection.hasUniqueId("Ship") && selection.getInteger("Dimension") == world.provider.getDimension()) {
+            selected = ValkyrienUtils.getServerShipManager(world).getPhysObjectFromUUID(selection.getUniqueId("Ship"));
+        }
+        if (selected == null || selected.physicsStickController == null || selected.physicsStickController.stack != stack) {
+            tag.removeTag(SELECTION_TAG);
+            selected = null;
+        }
+
         if (!tag.getBoolean("PhysicsAction")) return;
         boolean sneaking = tag.getBoolean("PhysicsSneaking");
         tag.removeTag("PhysicsAction");
         tag.removeTag("PhysicsSneaking");
 
-        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
-        if (selection.hasUniqueId("Ship") && selection.getInteger("Dimension") == world.provider.getDimension()) {
-            PhysicsObject selected = ValkyrienUtils.getServerShipManager(world).getPhysObjectFromUUID(selection.getUniqueId("Ship"));
-            if (selected != null && selected.physicsStickController != null && selected.physicsStickController.stack == stack) {
-                PhysicsStickController.release(selected);
-                if (!sneaking) {
-                    player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.physics_stick.released"), true);
-                    return;
-                }
+        if (selected != null) {
+            PhysicsStickController.release(selected);
+            if (!sneaking) {
+                ValkyrienUtils.playDebugStickSound(player, 0.8f);
+                return;
             }
         }
         tag.removeTag(SELECTION_TAG);
@@ -133,11 +140,20 @@ public class ItemPhysicsStick extends BaseItem {
         selection.setUniqueId("Ship", ship.getUuid());
         selection.setInteger("Dimension", world.provider.getDimension());
         tag.setTag(SELECTION_TAG, selection);
-        player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.physics_stick.selected"), true);
+        ValkyrienUtils.playDebugStickSound(player, 1f);
     }
 
     public static boolean isWithinReach(Vec3d eyes, Vec3d point) {
         return eyes.squareDistanceTo(point) <= REACH * REACH;
+    }
+
+    public static boolean isMovingShip(ItemStack stack, int dimension, UUID shipId) {
+        if (!(stack.getItem() instanceof ItemPhysicsStick)) return false;
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) return false;
+        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
+        return selection.hasUniqueId("Ship") && selection.getInteger("Dimension") == dimension
+                && shipId.equals(selection.getUniqueId("Ship"));
     }
 
     @Override

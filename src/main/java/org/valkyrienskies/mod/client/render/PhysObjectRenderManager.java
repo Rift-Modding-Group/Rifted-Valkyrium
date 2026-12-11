@@ -3,11 +3,15 @@ package org.valkyrienskies.mod.client.render;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.GLAllocation;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -19,7 +23,11 @@ import org.joml.AxisAngle4d;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 import org.valkyrienskies.mod.common.config.VSConfig;
+import org.valkyrienskies.mod.common.item.ItemPhysicsStick;
+import org.valkyrienskies.mod.common.item.ItemEntityShipLinkerStick;
+import org.valkyrienskies.mod.common.item.ItemShipSizeLockStick;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.util.JOML;
@@ -28,6 +36,7 @@ import valkyrienwarfare.api.TransformType;
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.text.DecimalFormat;
+import java.nio.FloatBuffer;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,6 +60,14 @@ public class PhysObjectRenderManager {
     private final Map<ChunkPos, PhysRenderChunk> renderChunks;
     private final ShipFluidBoundaryRenderer fluidBoundaryRenderer = new ShipFluidBoundaryRenderer();
 
+    //float buffers for tints due to the debug sticks
+    private static final FloatBuffer physicsStickTint = GLAllocation.createDirectFloatBuffer(4)
+            .put(new float[] {0.1f, 0.3f, 1f, 0.35f}).flip();
+    private static final FloatBuffer linkerStickTint = GLAllocation.createDirectFloatBuffer(4)
+            .put(new float[] {0.5f, 0.5f, 0.5f, 0.35f}).flip();
+    private static final FloatBuffer sizeLockStickTint = GLAllocation.createDirectFloatBuffer(4)
+            .put(new float[] {0.55f, 1f, 0.55f, 0.35f}).flip();
+
     public PhysObjectRenderManager(PhysicsObject toRender, BlockPos offsetPos) {
         this.parent = toRender;
         this.offsetPos = offsetPos;
@@ -73,7 +90,62 @@ public class PhysObjectRenderManager {
         // j, (float) k);
         // GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 
-        applyRenderTransform(partialTicks);
+        this.applyRenderTransform(partialTicks);
+        boolean tintShip = false;
+        boolean linkerSelected = false;
+        for (EntityPlayer player : this.parent.getWorld().playerEntities) {
+            if (!player.isEntityAlive() || player.isSpectator()) continue;
+            int dimension = this.parent.getWorld().provider.getDimension();
+            if (ItemEntityShipLinkerStick.isSelectedShip(player.getHeldItemMainhand(), dimension, this.parent.getUuid())
+                    || ItemEntityShipLinkerStick.isSelectedShip(player.getHeldItemOffhand(), dimension, this.parent.getUuid())) {
+                linkerSelected = true;
+                break;
+            }
+            if (ItemPhysicsStick.isMovingShip(player.getHeldItemMainhand(), dimension, this.parent.getUuid())
+                    || ItemPhysicsStick.isMovingShip(player.getHeldItemOffhand(), dimension, this.parent.getUuid())) {
+                tintShip = true;
+            }
+        }
+        boolean sizeLocked = ItemShipSizeLockStick.shouldHighlightLockedShip(
+                this.parent.getShipData(), Minecraft.getMinecraft().player);
+        tintShip |= linkerSelected || sizeLocked;
+        int tintUniform = -1;
+        int activeProgram = 0;
+        if (tintShip) activeProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        if (tintShip && activeProgram != 0) {
+            String uniformName;
+            if (sizeLocked) uniformName = "sizeLockStickTint";
+            else if (linkerSelected) uniformName = "linkerStickTint";
+            else uniformName = "physicsStickTint";
+            tintUniform = GL20.glGetUniformLocation(activeProgram, uniformName);
+            if (tintUniform >= 0) GL20.glUniform1f(tintUniform, 0.35f);
+        }
+        boolean fixedFunctionTint = tintShip && activeProgram == 0;
+        if (fixedFunctionTint) {
+            // Apply the tint after vertex colors and the lightmap, preserving texture alpha.
+            GlStateManager.setActiveTexture(OpenGlHelper.GL_TEXTURE2);
+            GlStateManager.enableTexture2D();
+            Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, OpenGlHelper.GL_COMBINE);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_COMBINE_RGB, OpenGlHelper.GL_INTERPOLATE);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_SOURCE0_RGB, OpenGlHelper.GL_CONSTANT);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_SOURCE1_RGB, OpenGlHelper.GL_PREVIOUS);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_SOURCE2_RGB, OpenGlHelper.GL_CONSTANT);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_OPERAND0_RGB, GL11.GL_SRC_COLOR);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_OPERAND1_RGB, GL11.GL_SRC_COLOR);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_OPERAND2_RGB, GL11.GL_SRC_ALPHA);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_COMBINE_ALPHA, GL11.GL_REPLACE);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_SOURCE0_ALPHA, OpenGlHelper.GL_PREVIOUS);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, OpenGlHelper.GL_OPERAND0_ALPHA, GL11.GL_SRC_ALPHA);
+
+            FloatBuffer tintColor;
+            if (sizeLocked) tintColor = sizeLockStickTint;
+            else if (linkerSelected) tintColor = linkerStickTint;
+            else tintColor = physicsStickTint;
+
+            GlStateManager.glTexEnv(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_COLOR, tintColor);
+            GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        }
         ShipFluidBoundaryRenderer.render(this.fluidBoundaryRenderer, this.parent, layerToRender, this.offsetPos);
         Collection<PhysRenderChunk> chunks = this.renderChunks.values();
         if (layerToRender == BlockRenderLayer.TRANSLUCENT) {
@@ -90,6 +162,14 @@ public class PhysObjectRenderManager {
             renderChunk.renderBlockLayer(layerToRender, partialTicks, pass, camera);
         }
 
+        if (tintUniform >= 0) GL20.glUniform1f(tintUniform, 0f);
+        if (fixedFunctionTint) {
+            GlStateManager.setActiveTexture(OpenGlHelper.GL_TEXTURE2);
+            GlStateManager.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
+            GlStateManager.disableTexture2D();
+            GlStateManager.bindTexture(0);
+            GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        }
         Minecraft.getMinecraft().entityRenderer.disableLightmap();
         GL11.glPopMatrix();
     }

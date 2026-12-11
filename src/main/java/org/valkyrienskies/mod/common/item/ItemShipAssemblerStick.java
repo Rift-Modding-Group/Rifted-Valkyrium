@@ -65,22 +65,22 @@ public class ItemShipAssemblerStick extends BaseItem {
             stack.setTagCompound(tag);
             ship.setShipAligningToGrid(true);
             ship.setDeconstruct(true);
+            ship.setPhysicsEnabled(true);
             return EnumActionResult.SUCCESS;
         }
 
         //---assembly---
-        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
-        if (!selection.hasKey("Position", 4) || selection.getInteger("Dimension") != world.provider.getDimension()) {
+        AxisAlignedBB bounds = getSelectionBounds(stack, world.provider.getDimension(), pos);
+        if (bounds == null) {
+            NBTTagCompound selection = new NBTTagCompound();
             selection.setLong("Position", pos.toLong());
             selection.setInteger("Dimension", world.provider.getDimension());
             tag.setTag(SELECTION_TAG, selection);
             stack.setTagCompound(tag);
-            player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.assembler.selected"), true);
+            ValkyrienUtils.playDebugStickSound(player, 1f);
             return EnumActionResult.SUCCESS;
         }
 
-        BlockPos firstPosition = BlockPos.fromLong(selection.getLong("Position"));
-        AxisAlignedBB bounds = new AxisAlignedBB(firstPosition).union(new AxisAlignedBB(pos));
         if (bounds.maxX - bounds.minX > 4096D || bounds.maxZ - bounds.minZ > 4096D) {
             player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.assembler.too_large"), true);
             return EnumActionResult.FAIL;
@@ -99,6 +99,18 @@ public class ItemShipAssemblerStick extends BaseItem {
         stack.setTagCompound(tag);
         player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.assembler.queued"), true);
         return EnumActionResult.SUCCESS;
+    }
+
+    @Nullable
+    public static AxisAlignedBB getSelectionBounds(ItemStack stack, int dimension, @Nullable BlockPos target) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) return null;
+        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
+        if (!selection.hasKey("Position", 4) || selection.getInteger("Dimension") != dimension) return null;
+
+        AxisAlignedBB bounds = new AxisAlignedBB(BlockPos.fromLong(selection.getLong("Position")));
+        if (target != null) bounds = bounds.union(new AxisAlignedBB(target));
+        return bounds;
     }
 
     @Override

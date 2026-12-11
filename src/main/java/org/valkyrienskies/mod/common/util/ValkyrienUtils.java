@@ -9,8 +9,10 @@ import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.projectile.EntityFireball;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.server.SPacketSoundEffect;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
@@ -503,6 +505,17 @@ public final class ValkyrienUtils {
         int metadata = Integer.parseInt(string.substring(secondColonIndex + 1));
 
         return new ImmutablePair<>(itemId, metadata);
+    }
+
+    /**
+     * play debug stick sfx
+     * */
+    public static void playDebugStickSound(EntityPlayer player, float pitch) {
+        if (!(player instanceof EntityPlayerMP serverPlayer)) return;
+        serverPlayer.connection.sendPacket(new SPacketSoundEffect(
+                SoundEvents.UI_BUTTON_CLICK, player.getSoundCategory(),
+                player.posX, player.posY, player.posZ, 0.5f, pitch
+        ));
     }
 
     /**

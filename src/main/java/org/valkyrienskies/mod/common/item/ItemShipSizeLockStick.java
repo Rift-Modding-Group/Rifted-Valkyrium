@@ -43,6 +43,7 @@ public class ItemShipSizeLockStick extends BaseItem {
             player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.size_lock.select_ship"), true);
             return EnumActionResult.FAIL;
         }
+        if (ship.shipBounds == null) ship.builtWithBounds = false;
         if (ship.builtWithBounds) {
             player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.size_lock.ship_built_with_bounds"), true);
             return EnumActionResult.FAIL;
@@ -51,10 +52,14 @@ public class ItemShipSizeLockStick extends BaseItem {
             player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.size_lock.select_ship"), true);
             return EnumActionResult.FAIL;
         }
-        String message = ship.shipBounds == null
-                ? "message.valkyrienskies.size_lock.unlocked" : "message.valkyrienskies.size_lock.locked";
-        player.sendStatusMessage(new TextComponentTranslation(message), true);
+        ValkyrienUtils.playDebugStickSound(player, ship.shipBounds == null ? 0.8f : 1f);
         return EnumActionResult.SUCCESS;
+    }
+
+    public static boolean shouldHighlightLockedShip(ShipData ship, @Nullable EntityPlayer player) {
+        return ship.shipBounds != null && player != null && player.isEntityAlive() && !player.isSpectator()
+                && (player.getHeldItemMainhand().getItem() instanceof ItemShipSizeLockStick
+                || player.getHeldItemOffhand().getItem() instanceof ItemShipSizeLockStick);
     }
 
     @Override

@@ -60,6 +60,7 @@ import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.pathfinding.ShipPathfinder;
 import org.valkyrienskies.mod.common.ships.ship_world.*;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
+import org.valkyrienskies.mod.common.util.BaseItem;
 import valkyrienwarfare.api.TransformType;
 import valkyrienwarfare.api.IShipData;
 import valkyrienwarfare.api.RiftedValkyriumAPI;
@@ -251,7 +252,7 @@ public class EventsCommon {
         if (tag == null || !tag.hasUniqueId(ItemEntityShipLinkerStick.SELECTED_SHIP) || selectedShipId == null
                 || tag.getInteger(ItemEntityShipLinkerStick.SELECTED_DIMENSION) != world.provider.getDimension()
         ) {
-            player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.linker.select_ship"), true);
+            ValkyrienUtils.playDebugStickSound(player, 0.5f);
             return;
         }
 
@@ -266,11 +267,10 @@ public class EventsCommon {
         AxisAlignedBB bounds = target.getEntityBoundingBox();
         RiftedValkyriumAPI.linkShipToEntity(
                 world, ship, target, new Vec3d(0D, bounds.maxY - bounds.minY, 0D),
-                ShipEntityDeathBehavior.DELETE_SHIP
+                ShipEntityDeathBehavior.DETACH
         );
-        tag.removeTag(ItemEntityShipLinkerStick.SELECTED_SHIP + "Most");
-        tag.removeTag(ItemEntityShipLinkerStick.SELECTED_SHIP + "Least");
-        tag.removeTag(ItemEntityShipLinkerStick.SELECTED_DIMENSION);
+        ItemEntityShipLinkerStick.clearSelection(stack);
+        ValkyrienUtils.playDebugStickSound(player, 1f);
         player.sendStatusMessage(new TextComponentTranslation("message.valkyrienskies.linker.linked", ship.getName(), target.getDisplayName()), true);
     }
 

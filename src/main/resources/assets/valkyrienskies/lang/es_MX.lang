@@ -327,15 +327,12 @@ valkyrienskies.general.showshipinminimapmods.tooltip=Mostrar los barcos cargados
 
 itemGroup.rifted_valkyrium_debug=Debug de Rifted Valkyrium
 item.entity_ship_linker_stick.name=Palo de enlace entre entidad y nave
-tooltip.valkyrienskies.linker.usage=Haz clic derecho en un bloque de una nave y luego en una entidad para colocar la plataforma sobre su lomo.
-message.valkyrienskies.linker.select_ship=Primero haz clic derecho en un bloque de una nave para seleccionarla.
-message.valkyrienskies.linker.selected=Se seleccionó %s. Haz clic derecho en una entidad para enlazarla.
+tooltip.valkyrienskies.linker.usage=Haz clic derecho en un bloque de una nave y luego en una entidad para colocar la plataforma sobre su lomo. Haz clic derecho en una nave enlazada para desenlazarla. Haz clic derecho de nuevo en la nave seleccionada o en el aire para cancelar la selección.
 message.valkyrienskies.linker.ship_missing=La nave seleccionada ya no existe en este mundo.
-message.valkyrienskies.linker.linked=Se enlazó %s a %s.
+message.valkyrienskies.linker.linked=Enlazando %s a %s...
 
 item.ship_assembler_stick.name=Palo para armar naves
 tooltip.valkyrienskies.assembler.usage=Haz clic derecho en dos esquinas para armar una nave con todos los bloques que no sean aire entre ellas. Haz clic derecho en una nave para desarmarla. Agáchate y haz clic derecho para borrar la selección.
-message.valkyrienskies.assembler.selected=Selecciona otra esquina para armar.
 message.valkyrienskies.assembler.cleared=Selección borrada.
 message.valkyrienskies.assembler.queued=Armado de nave en cola.
 message.valkyrienskies.assembler.too_large=La región seleccionada excede los límites de almacenamiento de la nave (4096 bloques en X o Z).
@@ -346,13 +343,9 @@ tooltip.valkyrienskies.physics_stick.usage=Haz clic derecho en una nave para arr
 message.valkyrienskies.physics_stick.select_ship=Haz clic derecho en una nave para seleccionarla.
 message.valkyrienskies.physics_stick.enabled=Física activada.
 message.valkyrienskies.physics_stick.disabled=Física desactivada.
-message.valkyrienskies.physics_stick.selected=Nave seleccionada. Mira para moverla.
-message.valkyrienskies.physics_stick.released=Nave soltada.
 message.valkyrienskies.physics_stick.unavailable=Esta nave no está disponible, ya está sujetada o está unida a una entidad.
 
 item.ship_size_lock_stick.name=Palo de bloqueo de tamaño del barco
 tooltip.valkyrienskies.size_lock.usage=Haz clic derecho en un bloque del barco para bloquear o desbloquear su tamaño de construcción actual.
 message.valkyrienskies.size_lock.select_ship=Haz clic derecho en un bloque del barco para alternar el bloqueo de tamaño.
 message.valkyrienskies.size_lock.ship_built_with_bounds=¡Este barco se creó con límites definidos! ¡No se puede bloquear su tamaño!
-message.valkyrienskies.size_lock.locked=Se bloqueó el barco en su tamaño actual.
-message.valkyrienskies.size_lock.unlocked=Se desbloqueó el tamaño del barco.
