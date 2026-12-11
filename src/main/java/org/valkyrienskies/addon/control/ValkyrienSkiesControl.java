@@ -43,6 +43,8 @@ import org.valkyrienskies.addon.control.tileentity.*;
 import org.valkyrienskies.addon.world.ValkyrienSkiesWorld;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.command.config.VSConfigCommand;
+import org.valkyrienskies.mod.common.physics.BlockPhysicsDetails;
+import valkyrienwarfare.api.BlockMass;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,6 +95,11 @@ public class ValkyrienSkiesControl {
 
 	public void addBlocks() {
 		INSTANCE.vsControlBlocks = new BlocksValkyrienSkiesControl();
+
+        BlockPhysicsDetails.setBlockMass(INSTANCE.vsControlBlocks.gyroscopeDampener, BlockMass.NEGLIGIBLE);
+        BlockPhysicsDetails.setBlockMass(INSTANCE.vsControlBlocks.gyroscopeStabilizer, BlockMass.NEGLIGIBLE);
+        BlockPhysicsDetails.setBlockMass(INSTANCE.vsControlBlocks.buoyancyTank, BlockMass.VERY_LIGHT);
+        BlockPhysicsDetails.setBlockMass(INSTANCE.vsControlBlocks.networkRelay, BlockMass.NEGLIGIBLE);
 	}
 
 	public void registerMultiblocks() {

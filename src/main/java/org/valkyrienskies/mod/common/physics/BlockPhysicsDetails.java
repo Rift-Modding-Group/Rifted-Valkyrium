@@ -7,7 +7,6 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import org.jspecify.annotations.NonNull;
 import org.valkyrienskies.mod.common.annotation.LegacyContent;
-import org.valkyrienskies.addon.control.ValkyrienSkiesControl;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.block.IBlockForceProvider;
 import org.valkyrienskies.mod.common.block.IBlockTorqueProvider;
@@ -45,7 +44,6 @@ public class BlockPhysicsDetails {
 
     static {
         generateBlockMasses();
-        generateLegacyBlockMasses();
         generateMaterialMasses();
         generateBlocksToNotPhysicsInfuse();
 
@@ -178,14 +176,6 @@ public class BlockPhysicsDetails {
         blockToMass.put(Blocks.WATER, BlockMass.NEGLIGIBLE);
         blockToMass.put(Blocks.LAVA, BlockMass.NEGLIGIBLE);
         blockToMass.put(Blocks.BEDROCK, BlockMass.VERY_HEAVY);
-    }
-
-    @LegacyContent
-    private static void generateLegacyBlockMasses() {
-        blockToMass.put(ValkyrienSkiesControl.INSTANCE.vsControlBlocks.gyroscopeDampener, BlockMass.NEGLIGIBLE);
-        blockToMass.put(ValkyrienSkiesControl.INSTANCE.vsControlBlocks.gyroscopeStabilizer, BlockMass.NEGLIGIBLE);
-        blockToMass.put(ValkyrienSkiesControl.INSTANCE.vsControlBlocks.buoyancyTank, BlockMass.VERY_LIGHT);
-        blockToMass.put(ValkyrienSkiesControl.INSTANCE.vsControlBlocks.networkRelay, BlockMass.NEGLIGIBLE);
     }
 
     @LegacyContent
