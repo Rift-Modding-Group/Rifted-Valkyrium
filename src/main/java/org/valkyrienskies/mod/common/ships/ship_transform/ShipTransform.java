@@ -6,7 +6,14 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.NotNull;
-import org.joml.*;
+import org.joml.Matrix3d;
+import org.joml.Matrix3dc;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
+import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.valkyrienskies.mod.common.util.JOML;
 import org.valkyrienskies.mod.common.util.ValkyrienNBTUtils;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
@@ -103,8 +110,9 @@ public class ShipTransform {
     /**
      * Better than {@link #transformPosition(Vector3d, TransformType)}
      */
-    public Vector3d transformPositionNew(Vector3d position, TransformType transformType) {
-        return getTransformMatrix(transformType).transformPosition(position);
+    public Vector3d transformPositionNew(@NotNull Vector3d position, @NotNull TransformType transformType) {
+        transformPosition(position, transformType);
+        return position;
     }
 
     /**
@@ -114,8 +122,36 @@ public class ShipTransform {
         return getTransformMatrix(transformType).transformDirection(direction);
     }
 
-    public void transformPosition(Vector3d position, TransformType transformType) {
-        getTransformMatrix(transformType).transformPosition(position);
+    public void transformPosition(@NotNull Vector3d position, @NotNull TransformType transformType) {
+        Matrix4dc rotation = getTransformMatrix(transformType);
+        double x;
+        double y;
+        double z;
+        double originX;
+        double originY;
+        double originZ;
+        if (transformType == TransformType.SUBSPACE_TO_GLOBAL) {
+            x = position.x - this.centerCoord.x();
+            y = position.y - this.centerCoord.y();
+            z = position.z - this.centerCoord.z();
+            originX = this.posX;
+            originY = this.posY;
+            originZ = this.posZ;
+        }
+        else {
+            x = position.x - this.posX;
+            y = position.y - this.posY;
+            z = position.z - this.posZ;
+            originX = this.centerCoord.x();
+            originY = this.centerCoord.y();
+            originZ = this.centerCoord.z();
+        }
+        // Rotate offsets around the ship's center before adding the destination origin.
+        position.set(
+            Math.fma(rotation.m00(), x, Math.fma(rotation.m10(), y, rotation.m20() * z)) + originX,
+            Math.fma(rotation.m01(), x, Math.fma(rotation.m11(), y, rotation.m21() * z)) + originY,
+            Math.fma(rotation.m02(), x, Math.fma(rotation.m12(), y, rotation.m22() * z)) + originZ
+        );
     }
 
     public void transformDirection(Vector3d direction, TransformType transformType) {

@@ -84,8 +84,8 @@ public class MixinClientWorld {
                 if (localShip != null) {
                     int ambient = ShipLighting.getWorldLight(world, localShip, JOML.convertTo3d(pos).add(.5, .5, .5));
                     int block = Math.max(Math.max(j, ambient >> 4 & 15), lightValue);
-                    callbackInfoReturnable.setReturnValue(ShipLighting.attenuateSkyLight(
-                            i << 20 | block << 4, ambient >> 20 & 15));
+                    // Ship meshes retain local sky; the draw-time lightmap applies the current world ambient.
+                    callbackInfoReturnable.setReturnValue(i << 20 | block << 4);
                     return;
                 }
                 AxisAlignedBB lightBB = new AxisAlignedBB(pos.getX() - 2, pos.getY() - 2,

@@ -107,10 +107,6 @@ public class PhysObjectRenderManager {
             return;
         }
 
-        int size = (maxX + 1 - minX) * (maxZ + 1 - minZ) * (maxY + 1 - minY);
-
-        if (size > 65535) return;
-
         int minChunkX = minX >> 4;
         int maxChunkX = maxX >> 4;
         int minChunkZ = minZ >> 4;
