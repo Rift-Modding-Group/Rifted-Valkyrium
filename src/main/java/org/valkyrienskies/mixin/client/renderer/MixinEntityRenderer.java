@@ -251,9 +251,7 @@ public abstract class MixinEntityRenderer {
         if (physObjectWorld == null) {
             throw new IllegalStateException("Could not get ship manager from world!");
         }
-        ShipWaterRenderer.diagnose(this.shipWaterRenderer, entity, blockLayer, 0, (float) partialTicks);
         ShipWaterRenderer.begin(this.shipWaterRenderer, physObjectWorld, camera, entity, partialTicks);
-        ShipWaterRenderer.diagnose(this.shipWaterRenderer, entity, blockLayer, 1, (float) partialTicks);
         for (PhysicsObject physicsObject : physObjectWorld.getAllLoadedPhysObj()) {
             GL11.glPushMatrix();
             if (physicsObject.getShipRenderer().shouldRender(camera)) {
@@ -264,9 +262,7 @@ public abstract class MixinEntityRenderer {
 
         GlStateManager.resetColor();
         ShipWaterRenderer.clipWorldFluids(this.shipWaterRenderer);
-        ShipWaterRenderer.diagnose(this.shipWaterRenderer, entity, blockLayer, 2, (float) partialTicks);
         int rendered = original.call(renderGlobal, blockLayer, partialTicks, pass, entity);
-        ShipWaterRenderer.diagnose(this.shipWaterRenderer, entity, blockLayer, 3, (float) partialTicks);
         ShipWaterRenderer.end(this.shipWaterRenderer);
         return rendered;
     }
