@@ -55,6 +55,7 @@ import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShi
 import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.item.ItemEntityShipLinkerStick;
 import org.valkyrienskies.mod.common.ships.ShipData;
+import org.valkyrienskies.mod.common.ships.QueryableShipData;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.pathfinding.ShipPathfinder;
 import org.valkyrienskies.mod.common.ships.ship_world.*;
@@ -274,10 +275,28 @@ public class EventsCommon {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onEntityJoinWorldEvent(EntityJoinWorldEvent event) {
+    public static void onEntityJoinWorldEvent(@NotNull EntityJoinWorldEvent event) {
         Entity entity = event.getEntity();
 
         World world = entity.world;
+        if (!world.isRemote && entity instanceof EntityPlayerMP) {
+            IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
+            //make sure that players dont get affected by liquid a submarine they loaded into is in
+            if (draggable != null && draggable.getPendingShipId() != null
+                    && draggable.getPendingShipLocalPosition() != null && !draggable.isPendingShipTeleport()
+            ) {
+                ShipData savedShip = QueryableShipData.get(world).getShip(draggable.getPendingShipId()).orElse(null);
+                if (savedShip != null && !savedShip.isPeggedTo(entity)) {
+                    PhysicsObject ship = ValkyrienUtils.getServerShipManager(world).loadShipImmediately(savedShip);
+                    ship.getWaterVolume().update(ship);
+                    Vector3d position = new Vector3d(draggable.getPendingShipLocalPosition());
+                    ship.getShipTransform().transformPosition(position, TransformType.SUBSPACE_TO_GLOBAL);
+                    entity.setPosition(position.x, position.y, position.z);
+                    EntityDraggable.startTrackingShip(entity, savedShip);
+                }
+                else draggable.clearPendingShipPosition();
+            }
+        }
         BlockPos posAt = new BlockPos(entity);
 
         IShipAnchoredMount mount = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
