@@ -1,94 +1,60 @@
 package org.valkyrienskies.mod.fixes.darkness_lib_fix;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
+import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3d;
-import org.joml.Vector3dc;
+import org.valkyrienskies.mod.common.compat.WorldHeightCompat;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
-import valkyrienwarfare.api.TransformType;
 
 import java.util.List;
 import java.util.function.Function;
 
+/**
+ * Samples propagated shipyard block light independently of the client's visible lights.
+ * */
 public class VSDarknessLibAPILightProvider implements Function<EntityPlayer, Integer> {
     @Override
-    public Integer apply(final EntityPlayer entityPlayer) {
-        final World world = entityPlayer.world;
+    @NotNull
+    public Integer apply(@NotNull EntityPlayer player) {
+        World world = player.world;
+        IPhysObjectWorld manager = ValkyrienUtils.getPhysObjWorld(world);
+        if (manager == null) return 0;
 
-        final AxisAlignedBB searchBB = new AxisAlignedBB(
-                entityPlayer.posX, entityPlayer.posY, entityPlayer.posZ,
-                entityPlayer.posX, entityPlayer.posY, entityPlayer.posZ
-        ).grow(8);
+        AxisAlignedBB search = new AxisAlignedBB(
+                player.posX, player.posY, player.posZ,
+                player.posX, player.posY, player.posZ
+        ).grow(15);
+        List<PhysicsObject> ships = manager.getPhysObjectsInAABB(search);
+        if (ships.isEmpty()) return 0;
 
-        final IPhysObjectWorld physObjectWorld = ValkyrienUtils.getPhysObjWorld(world);
-        if (physObjectWorld == null) {
-            throw new IllegalStateException("Could not get ship manager from world!");
-        }
+        int minimumY = WorldHeightCompat.getMinimumY(world);
+        Vector3d local = new Vector3d();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int brightest = 0;
+        for (PhysicsObject ship : ships) {
+            ship.getShipTransform().getGlobalToSubspace().transformPosition(player.posX, player.posY, player.posZ, local);
+            pos.setPos(local.x, Math.max(minimumY, local.y), local.z);
+            if (world.isOutsideBuildHeight(pos) || !ship.getChunkClaim().containsBlock(pos) || !world.isBlockLoaded(pos)) continue;
 
-        final List<PhysicsObject> nearbyShips = physObjectWorld.getPhysObjectsInAABB(searchBB);
-
-        final Vector3d temp0 = new Vector3d();
-        final BlockPos.MutableBlockPos temp1 = new BlockPos.MutableBlockPos();
-
-        int maxLight = 0;
-
-        for (final PhysicsObject physicsObject : nearbyShips) {
-            final Vector3dc positionInShip = physicsObject.getShipTransform().transformPositionNew(temp0.set(entityPlayer.posX, entityPlayer.posY, entityPlayer.posZ), TransformType.GLOBAL_TO_SUBSPACE);
-            final BlockPos blockPosInShip = temp1.setPos(positionInShip.x(), positionInShip.y(), positionInShip.z());
-
-            final int blockLight = getLightFromNeighborsFor(world, EnumSkyBlock.BLOCK, blockPosInShip);
-            maxLight = Math.max(blockLight, maxLight);
-        }
-
-        return maxLight;
-    }
-
-    private static int getLightFromNeighborsFor(World world, EnumSkyBlock type, BlockPos pos) {
-        if (!world.provider.hasSkyLight() && type == EnumSkyBlock.SKY) {
-            return 0;
-        } else {
-            if (pos.getY() < 0) {
-                pos = new BlockPos(pos.getX(), 0, pos.getZ());
+            // Match vanilla neighbor brightness on both logical sides.
+            if (world.getBlockState(pos).useNeighborBrightness()) {
+                brightest = Math.max(brightest, world.getLightFor(EnumSkyBlock.BLOCK, pos.up()));
+                for (EnumFacing side : EnumFacing.Plane.HORIZONTAL) {
+                    brightest = Math.max(brightest, world.getLightFor(EnumSkyBlock.BLOCK, pos.offset(side)));
+                }
             }
-
-            if (!world.isValid(pos)) {
-                return type.defaultLightValue;
-            } else if (!world.isBlockLoaded(pos)) {
-                return type.defaultLightValue;
-            } else if (world.getBlockState(pos).useNeighborBrightness()) {
-                int i1 = world.getLightFor(type, pos.up());
-                int i = world.getLightFor(type, pos.east());
-                int j = world.getLightFor(type, pos.west());
-                int k = world.getLightFor(type, pos.south());
-                int l = world.getLightFor(type, pos.north());
-
-                if (i > i1) {
-                    i1 = i;
-                }
-
-                if (j > i1) {
-                    i1 = j;
-                }
-
-                if (k > i1) {
-                    i1 = k;
-                }
-
-                if (l > i1) {
-                    i1 = l;
-                }
-
-                return i1;
-            } else {
-                Chunk chunk = world.getChunk(pos);
-                return chunk.getLightFor(type, pos);
+            else {
+                brightest = Math.max(brightest, world.getLightFor(EnumSkyBlock.BLOCK, pos));
             }
+            if (brightest == 15) break;
         }
+        return brightest;
     }
 }

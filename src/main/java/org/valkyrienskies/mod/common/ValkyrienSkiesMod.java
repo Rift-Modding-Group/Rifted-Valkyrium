@@ -9,7 +9,6 @@ import net.minecraft.command.ServerCommandManager;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLeashKnot;
 import net.minecraft.entity.item.*;
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
@@ -27,6 +26,7 @@ import net.minecraftforge.fml.common.Mod.EventHandler;
 import net.minecraftforge.fml.common.Mod.Instance;
 import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLInterModComms;
 import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -80,12 +80,9 @@ import rustic.common.blocks.BlockChair;
 import valkyrienwarfare.api.RiftedValkyriumAPI;
 import vazkii.quark.vanity.feature.SitInStairs;
 
-import javax.annotation.Nullable;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ForkJoinPool;
-import java.util.function.Function;
 
 @Mod(
     modid = ValkyrienSkiesMod.MOD_ID,
@@ -169,6 +166,9 @@ public class ValkyrienSkiesMod {
         if (Loader.isModLoaded("fluidlogged_api")) MinecraftForge.EVENT_BUS.register(FluidloggedAPICompat.class);
         if (Loader.isModLoaded("fairylights")) MinecraftForge.EVENT_BUS.register(FairyLightsCompat.class);
         if (Loader.isModLoaded("securitycraft")) MinecraftForge.EVENT_BUS.register(SecurityCraftCompat.class);
+        if (Loader.isModLoaded("darknesslib")) {
+            FMLInterModComms.sendFunctionMessage("darknesslib", "addLighProvider", VSDarknessLibAPILightProvider.class.getName());
+        }
 
         proxy.preInit(event);
 
@@ -193,28 +193,6 @@ public class ValkyrienSkiesMod {
         RiftedValkyriumAPI.setEntityUnloadWithShip(EntityMinecartFurnace.class);
         RiftedValkyriumAPI.setEntityUnloadWithShip(EntityMinecartCommandBlock.class);
         RiftedValkyriumAPI.setEntityUnloadWithShip(EntityBoat.class);
-
-		registerDarknessLib();
-    }
-
-    //better do something about this shite
-    private void registerDarknessLib() {
-        // Register light provider with DarknessLib
-        try {
-            // Why yes, I am using some hacky reflection. I know theres an IMCEvent way to do it, but I can't get it to
-            // work no matter what I do! So reflection it is!
-            final Class clazz = Class.forName("com.shinoow.darknesslib.api.DarknessLibAPI");
-            final Field instanceField = clazz.getDeclaredField("INSTANCE");
-            final Field lightProvidersField = clazz.getDeclaredField("LIGHT_PROVIDERS");
-            // Remove private from the fields
-            instanceField.setAccessible(true);
-            lightProvidersField.setAccessible(true);
-            // Finally add the light provider
-            final Object instance = instanceField.get(null);
-            final List<Function<EntityPlayer, Integer>> lightProviders = (List<Function<EntityPlayer, Integer>>) lightProvidersField.get(instance);
-            lightProviders.add(new VSDarknessLibAPILightProvider());
-        }
-        catch (Exception e) {}
     }
 
     @EventHandler
