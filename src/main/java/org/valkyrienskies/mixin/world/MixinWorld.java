@@ -472,8 +472,7 @@ public abstract class MixinWorld {
     @Nullable
     @WrapOperation(method = "getCollisionBoxes(Lnet/minecraft/entity/Entity;Lnet/minecraft/util/math/AxisAlignedBB;)Ljava/util/List;",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;getCollisionBox(Lnet/minecraft/entity/Entity;)Lnet/minecraft/util/math/AxisAlignedBB;"))
-    private AxisAlignedBB getShipLocalEntityCollisionBox(@NotNull Entity movingEntity, @NotNull Entity collisionEntity,
-                                                        @NotNull Operation<AxisAlignedBB> original) {
+    private AxisAlignedBB getShipLocalEntityCollisionBox(@NotNull Entity movingEntity, @NotNull Entity collisionEntity, @NotNull Operation<AxisAlignedBB> original) {
         return ImplCapabilityShipAnchoredMount.getCollisionBoxInShipSpace(original.call(movingEntity, collisionEntity), movingEntity, collisionEntity);
     }
 

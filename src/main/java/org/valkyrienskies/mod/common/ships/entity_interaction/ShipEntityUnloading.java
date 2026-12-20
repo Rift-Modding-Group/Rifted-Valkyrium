@@ -16,6 +16,7 @@ import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.ships.ShipData;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
+import org.valkyrienskies.mod.common.util.ValkyrienNBTUtils;
 import valkyrienwarfare.api.TransformType;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -68,9 +69,7 @@ public class ShipEntityUnloading {
                     NBTTagCompound localPosition = tag.getCompoundTag("VSShipPosition");
                     localPosition.setUniqueId("Ship", data.getUuid());
                     if (!localPosition.hasKey("Anchor", 4)) {
-                        localPosition.setDouble("X", position.x);
-                        localPosition.setDouble("Y", position.y);
-                        localPosition.setDouble("Z", position.z);
+                        ValkyrienNBTUtils.writeShipPosition(localPosition, position);
                     }
                     tag.setTag("VSShipPosition", localPosition);
                     Entity vehicle = entity.getRidingEntity();

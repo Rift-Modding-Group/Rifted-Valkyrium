@@ -3,6 +3,7 @@ package org.valkyrienskies.mod.common.util;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import org.jetbrains.annotations.NotNull;
 import org.joml.Matrix3d;
 import org.joml.Matrix3dc;
 import org.joml.Vector3d;
@@ -47,6 +48,18 @@ public class ValkyrienNBTUtils {
             matrix[i] = compound.getDouble(name + i);
         }
         return new Matrix3d().set(matrix);
+    }
+
+    public static void writeShipPosition(@NotNull NBTTagCompound tag, @NotNull Vector3dc position) {
+        tag.setDouble("X", snapToBlockBoundary(position.x()));
+        tag.setDouble("Y", snapToBlockBoundary(position.y()));
+        tag.setDouble("Z", snapToBlockBoundary(position.z()));
+    }
+
+    private static double snapToBlockBoundary(double coordinate) {
+        // Match StellarCore's integer tolerance so its NBT pool receives the exact block boundary.
+        double nearest = Math.rint(coordinate);
+        return Math.abs(coordinate - nearest) < 1.0E-7F ? nearest : coordinate;
     }
 
     public static void writeVectorToNBT(String name, Vector3dc vector, NBTTagCompound compound) {

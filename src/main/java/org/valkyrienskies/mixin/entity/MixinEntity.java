@@ -39,6 +39,7 @@ import org.valkyrienskies.mod.common.ships.fluids.ShipWaterVolume;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityShipMountData;
 import org.valkyrienskies.mod.common.util.JOML;
 import org.valkyrienskies.mod.common.util.TransformedAABB;
+import org.valkyrienskies.mod.common.util.ValkyrienNBTUtils;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
 
@@ -492,17 +493,13 @@ public abstract class MixinEntity {
 
         NBTTagCompound shipPosition = new NBTTagCompound();
         shipPosition.setUniqueId("Ship", shipId);
-        shipPosition.setDouble("X", localPosition.x);
-        shipPosition.setDouble("Y", localPosition.y);
-        shipPosition.setDouble("Z", localPosition.z);
         IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
         if (anchor != null && anchor.isAnchoredToShip() && ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())) {
             Vec3d anchorPosition = anchor.getLocalMountPos();
-            shipPosition.setDouble("X", anchorPosition.x);
-            shipPosition.setDouble("Y", anchorPosition.y);
-            shipPosition.setDouble("Z", anchorPosition.z);
+            localPosition.set(anchorPosition.x, anchorPosition.y, anchorPosition.z);
             shipPosition.setLong("Anchor", anchor.getLocalAnchorBlock().toLong());
         }
+        ValkyrienNBTUtils.writeShipPosition(shipPosition, localPosition);
         compound.setTag("VSShipPosition", shipPosition);
     }
 
