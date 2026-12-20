@@ -28,6 +28,7 @@ public class PhysXCollisionHandler {
         PendingContact contact = new PendingContact(event.ship(), event.other(), pos);
         if (!this.pendingContacts.add(contact)) return;
 
+        //we be goin back to le world thread cos yes
         world.getMinecraftServer().addScheduledTask(() -> {
             this.pendingContacts.remove(contact);
             IPhysObjectWorld manager = ValkyrienUtils.getPhysObjWorld(world);

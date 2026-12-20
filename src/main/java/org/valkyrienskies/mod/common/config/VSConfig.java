@@ -197,17 +197,6 @@ public class VSConfig extends VSConfigTemplate {
     @Ignore
     public static Map<String, String> blockBreakDetailsMap;
 
-    @Name("Multithreading Settings")
-    @ShortName("multithreadingSettings")
-    @Comment("For advanced users only")
-    public static final MultithreadingSettings MULTITHREADING_SETTINGS = new MultithreadingSettings();
-
-    public static class MultithreadingSettings {
-
-        public boolean multithreadCollisionCacheUpdate = true;
-
-    }
-
     public static class ShipLoadingSettings {
         @Name("Player Watch Ship Distance")
         @Comment("If a player's XZ distance to a ship is less than this, then if aren't already watching it, they will start watching that ship.")
