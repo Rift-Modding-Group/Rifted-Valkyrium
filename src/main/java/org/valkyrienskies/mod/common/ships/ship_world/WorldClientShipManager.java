@@ -58,11 +58,12 @@ public class WorldClientShipManager implements IPhysObjectWorld {
             physicsObject.onTick();
         }
 
-        // Update the thread safe ship list.
+        // Publish the updated transforms to readers outside the client thread.
         this.threadSafeLoadedShips = ImmutableList.copyOf(this.loadedShips.values());
     }
 
-    private void loadAndUnloadShips() {
+    public void loadAndUnloadShips() {
+        if (this.loadQueue.isEmpty() && this.unloadQueue.isEmpty()) return;
         QueryableShipData queryableShipData = QueryableShipData.get(this.world);
         // Load ships queued for loading
         for (final UUID toLoadID : this.loadQueue) {
@@ -83,6 +84,7 @@ public class WorldClientShipManager implements IPhysObjectWorld {
                 chunk.loaded = true;
             }
 
+            physicsObject.getWaterVolume().update(physicsObject);
             this.loadedShips.put(toLoadID, physicsObject);
             if (VSConfig.showAnnoyingDebugOutput) {
                 System.out.println("Successfully loaded " + shipData);
@@ -104,6 +106,7 @@ public class WorldClientShipManager implements IPhysObjectWorld {
             }
         }
         this.unloadQueue.clear();
+        this.threadSafeLoadedShips = ImmutableList.copyOf(this.loadedShips.values());
     }
 
     @Override

@@ -3,6 +3,7 @@ package org.valkyrienskies.mod.common.ships.ship_world;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.management.PlayerChunkMapEntry;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -100,11 +101,20 @@ public class WorldShipLoadingController {
     /**
      * Send ship updates to clients.
      */
-    void sendUpdatesToPlayers() {
+    public void sendUpdatesToPlayers(@NotNull Collection<Chunk> relitSourceChunks) {
         // First get an updated watching players map
         Map<ShipData, Set<EntityPlayerMP>> newWatching = updateWatchingPlayers();
         // Then send updates to players based on the old watching map and new watching map
         sendUpdatesPackets(shipToWatchingPlayers, newWatching);
+
+        // Deliver the replacement hull and its load instruction before clearing terrain on clients.
+        for (Chunk sourceChunk : relitSourceChunks) {
+            PlayerChunkMapEntry entry = this.shipManager.getWorld().getPlayerChunkMap().getEntry(sourceChunk.x, sourceChunk.z);
+            if (entry == null || !entry.isSentToPlayers()) continue;
+            entry.update();
+            ShipLighting.sendChunkLighting(sourceChunk, entry::sendPacket);
+        }
+
         // Then update the watching map
         shipToWatchingPlayers = newWatching;
         // Then update the watching player map of the ship chunks
@@ -170,7 +180,7 @@ public class WorldShipLoadingController {
         }
 
         Map<EntityPlayerMP, ShipIndexDataMessage> playerPacketMap = new HashMap<>();
-        Map<EntityPlayerMP, List<Chunk>> playerChunkLoads = new HashMap<>();
+        Map<EntityPlayerMP, List<PhysicsObject>> playerShipLoads = new HashMap<>();
 
         // Then send those updates
         updatesMap.forEach((player, updates) -> {
@@ -180,23 +190,17 @@ public class WorldShipLoadingController {
                 indexDataMessage.addData(updates);
             }
             playerPacketMap.put(player, indexDataMessage);
-            playerChunkLoads.put(player, new ArrayList<>());
         });
 
-        // Then send ship loads to the packets
+        // Only new watchers need the ship chunks and a load instruction.
         for (PhysicsObject ship : shipManager.getAllLoadedPhysObj()) {
             ShipData shipData = ship.getShipData();
             Set<EntityPlayerMP> newWatchers = new HashSet<>(newWatching.get(shipData));
             if (oldWatching.containsKey(shipData)) {
                 newWatchers.removeAll(oldWatching.get(shipData));
             }
-            if (!newWatchers.isEmpty()) {
-                newWatchers.forEach(player -> playerPacketMap.get(player).addLoadUUID(shipData.getUuid()));
-                for (Chunk chunk : ship.getClaimedChunkCache()) {
-                    for (EntityPlayerMP player : newWatchers) {
-                        playerChunkLoads.get(player).add(chunk);
-                    }
-                }
+            for (EntityPlayerMP player : newWatchers) {
+                playerShipLoads.computeIfAbsent(player, ignored -> new ArrayList<>()).add(ship);
             }
         }
 
@@ -217,20 +221,27 @@ public class WorldShipLoadingController {
             }
         }
 
-        // Tell clients which ships to load before sending the distant shipyard chunks.
+        // Register claims before sending the distant shipyard chunks.
         playerPacketMap.forEach((player, packet) -> {
             if (!player.hasDisconnected()) {
                 ValkyrienSkiesMod.physWrapperNetwork.sendTo(packet, player);
             }
         });
 
-        playerChunkLoads.forEach((player, chunks) -> {
+        // Activate new ships once all their chunks are populated.
+        playerShipLoads.forEach((player, ships) -> {
             if (player.hasDisconnected()) return;
-            for (Chunk chunk : chunks) {
-                ShipLighting.sendChunkLighting(chunk, player.connection::sendPacket);
-                MinecraftForge.EVENT_BUS.post(new ShipChunkSentEvent(chunk, player));
-                this.shipManager.getWorld().getEntityTracker().sendLeashedEntitiesInChunk(player, chunk);
+            ShipIndexDataMessage loads = new ShipIndexDataMessage();
+            loads.setDimensionID(this.shipManager.getWorld().provider.getDimension());
+            for (PhysicsObject ship : ships) {
+                for (Chunk chunk : ship.getClaimedChunkCache()) {
+                    ShipLighting.sendChunkLighting(chunk, player.connection::sendPacket);
+                    MinecraftForge.EVENT_BUS.post(new ShipChunkSentEvent(chunk, player));
+                    this.shipManager.getWorld().getEntityTracker().sendLeashedEntitiesInChunk(player, chunk);
+                }
+                loads.addLoadUUID(ship.getUuid());
             }
+            ValkyrienSkiesMod.physWrapperNetwork.sendTo(loads, player);
         });
     }
 

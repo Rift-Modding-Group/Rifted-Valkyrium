@@ -13,6 +13,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import org.valkyrienskies.mod.common.ships.QueryableShipData;
 import org.valkyrienskies.mod.common.ships.ShipData;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
+import org.valkyrienskies.mod.common.ships.ship_world.WorldClientShipManager;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import org.valkyrienskies.mod.common.util.jackson.VSJacksonUtil;
 
@@ -129,6 +130,8 @@ public class ShipIndexDataMessage implements IMessage {
                     for (UUID unloadID : message.shipsToUnload) {
                         physObjectWorld.queueShipUnload(unloadID);
                     }
+                    // Apply the handoff on the client thread before subsequent terrain packets or player movement.
+                    if (physObjectWorld instanceof WorldClientShipManager client) client.loadAndUnloadShips();
                 }
             });
 

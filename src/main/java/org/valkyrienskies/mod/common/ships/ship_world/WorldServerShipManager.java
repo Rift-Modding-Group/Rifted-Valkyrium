@@ -8,7 +8,6 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.server.management.PlayerChunkMapEntry;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -152,7 +151,7 @@ public class WorldServerShipManager implements IPhysObjectWorld {
         }
 
         // Then execute queued ship spawn operations
-        spawnNewShips();
+        Collection<Chunk> relitSourceChunks = spawnNewShips();
 
         for (ShipData data : QueryableShipData.get(this.world)) {
             if (!data.entityCarrierDead) continue;
@@ -207,7 +206,7 @@ public class WorldServerShipManager implements IPhysObjectWorld {
         }
 
         // Finally, send the players updates about the ships.
-        this.loadingController.sendUpdatesToPlayers();
+        this.loadingController.sendUpdatesToPlayers(relitSourceChunks);
 
         // And then update the thread safe ship list.
         this.threadSafeLoadedShips = ImmutableList.copyOf(this.loadedShips.values());
@@ -222,7 +221,10 @@ public class WorldServerShipManager implements IPhysObjectWorld {
         }
     }
 
-    private void spawnNewShips() {
+    @NonNull
+    private Collection<Chunk> spawnNewShips() {
+        if (this.spawnQueue.isEmpty()) return List.of();
+        Set<Chunk> relitSourceChunks = new LinkedHashSet<>();
         for (final ImmutableTriple<BlockPos, ShipData, BlockFinder.BlockFinderType> spawnData : spawnQueue) {
             final BlockPos physicsInfuserPos = spawnData.getLeft();
             final ShipData toSpawn = spawnData.getMiddle();
@@ -457,15 +459,9 @@ public class WorldServerShipManager implements IPhysObjectWorld {
             }
 
             // Rebuild the exposed terrain and its loaded margin before publishing the ship.
-            Collection<Chunk> relitSourceChunks = ShipLighting.relightWorldChunks(this.world, sourceChunksMap.valueCollection(), sourcePositions);
+            relitSourceChunks.addAll(ShipLighting.relightWorldChunks(this.world, sourceChunksMap.valueCollection(), sourcePositions));
             for (Chunk sourceChunk : sourceChunksMap.valueCollection()) {
                 sourceChunk.checkLight();
-            }
-            for (Chunk sourceChunk : relitSourceChunks) {
-                PlayerChunkMapEntry entry = this.world.getPlayerChunkMap().getEntry(sourceChunk.x, sourceChunk.z);
-                if (entry == null || !entry.isSentToPlayers()) continue;
-                entry.update();
-                ShipLighting.sendChunkLighting(sourceChunk, entry::sendPacket);
             }
 
             // Then inject the ship chunks into the world
@@ -513,6 +509,7 @@ public class WorldServerShipManager implements IPhysObjectWorld {
             }
         }
         this.spawnQueue.clear();
+        return relitSourceChunks;
     }
 
     private static void preserveInfuserPlacementAfterCenterOfMassChange(ShipData shipData) {
