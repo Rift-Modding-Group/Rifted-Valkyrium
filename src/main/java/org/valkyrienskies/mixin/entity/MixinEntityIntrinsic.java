@@ -1,5 +1,6 @@
 package org.valkyrienskies.mixin.entity;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.block.state.IBlockState;
@@ -8,6 +9,7 @@ import org.valkyrienskies.mod.common.ships.fluids.ShipWaterVolume;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.MoverType;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -21,6 +23,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
@@ -160,6 +163,27 @@ public abstract class MixinEntityIntrinsic {
                 callbackInfo.cancel();
             }
         }
+    }
+
+    /**
+     * ensures that walking sounds can still play when in a submerged air pocket
+     * */
+    @NotNull
+    @ModifyExpressionValue(
+            method = "move",
+            slice = @Slice(from = @At(value = "INVOKE", target = "Lnet/minecraft/entity/Entity;canTriggerWalking()Z")),
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/block/state/IBlockState;getMaterial()Lnet/minecraft/block/material/Material;",
+                    ordinal = 0
+            ),
+            require = 1
+    )
+    private Material deferDryShipFootstep(@NotNull Material material) {
+        if (this.alteredMovement != null && material.isLiquid() && (Object) this instanceof EntityPlayer player && !player.isInWater()) {
+            return Material.AIR;
+        }
+        return material;
     }
 
     /**
