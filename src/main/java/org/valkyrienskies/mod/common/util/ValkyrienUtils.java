@@ -3,7 +3,9 @@ package org.valkyrienskies.mod.common.util;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayer;
@@ -19,6 +21,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Tuple;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -38,6 +41,7 @@ import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMoun
 import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.entity.EntityMountable;
+import org.valkyrienskies.mod.common.network.MessageOarShip;
 import org.valkyrienskies.mod.common.physics.BlockPhysicsDetails;
 import org.valkyrienskies.mod.common.ships.QueryableShipData;
 import org.valkyrienskies.mod.common.ships.ShipData;
@@ -580,5 +584,50 @@ public final class ValkyrienUtils {
         PhysicsObject ship = getPhysoManagingBlock(world, sourcePos).orElse(null);
         if (ship == null) return getShipManagingBlock(world, sourcePos).isEmpty();
         return ShipWaterVolume.canFlowDown(ship, sourcePos);
+    }
+
+    /**
+     * Oaring helper
+     * */
+    public static void tryOaringShip(Minecraft minecraft) {
+        if (!minecraft.inGameHasFocus || minecraft.currentScreen != null || minecraft.player == null
+                || minecraft.world == null || minecraft.playerController == null
+                || minecraft.player.isSpectator() || minecraft.player.isHandActive() || minecraft.player.isRowingBoat()
+                || minecraft.objectMouseOver == null || minecraft.objectMouseOver.typeOfHit != RayTraceResult.Type.MISS
+        ) {
+            return;
+        }
+
+        //see if we can oar based on available items or if item is coolin down
+        ItemStack heldItem = minecraft.player.getHeldItemMainhand();
+        if (heldItem.isEmpty() || minecraft.player.getCooldownTracker().hasCooldown(heldItem.getItem()) || VSConfig.oaringItems == null) return;
+        boolean canOar = false;
+        for (String configuredItem : VSConfig.oaringItems) {
+            if (ValkyrienUtils.itemStackMatchesString(heldItem, configuredItem)) {
+                canOar = true;
+                break;
+            }
+        }
+        if (!canOar) return;
+
+        //determine if we hittin water
+        double reachDistance = minecraft.playerController.getBlockReachDistance();
+        Vec3d eyePosition = minecraft.player.getPositionEyes(1f);
+        Vec3d traceEnd = eyePosition.add(minecraft.player.getLook(1f).scale(reachDistance));
+
+        //note: the liquid hit result used here is only for makin
+        //particle and sound effects and testing if water is hit
+        RayTraceResult liquidHit = minecraft.world.rayTraceBlocks(eyePosition, traceEnd, true, false, false);
+        if (liquidHit == null || liquidHit.typeOfHit != RayTraceResult.Type.BLOCK
+                || minecraft.world.getBlockState(liquidHit.getBlockPos()).getMaterial() != Material.WATER
+                || RiftedValkyriumAPI.isPosInShipyard(minecraft.world, liquidHit.getBlockPos())
+        ) {
+            return;
+        }
+
+        //send
+        ValkyrienSkiesMod.physWrapperNetwork.sendToServer(new MessageOarShip(
+                minecraft.player, reachDistance, liquidHit.hitVec.x, liquidHit.hitVec.y, liquidHit.hitVec.z
+        ));
     }
 }

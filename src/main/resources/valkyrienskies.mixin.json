@@ -33,6 +33,7 @@
     "client.renderer.MixinActiveRenderInfo",
     "world.MixinBlockLiquid",
     "client.multiplayer.MixinWorldClient",
+    "mod.bettercombat.MixinEventHandlersClient",
     "mod.effortlessbuilding.MixinBlockPlacedMessage",
     "mod.effortlessbuilding.MixinRenderHandler",
     "mod.renderlib.MixinRenderLibValkyrienSkies",

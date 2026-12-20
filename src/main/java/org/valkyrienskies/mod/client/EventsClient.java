@@ -23,6 +23,7 @@ import net.minecraftforge.client.event.ModelBakeEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.client.event.TextureStitchEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.Loader;
@@ -345,5 +346,14 @@ public class EventsClient {
         input.moveForward = 0f;
         input.jump = false;
         input.sneak = false;
+    }
+
+    //oaring trigger w no immersive combat
+    @SubscribeEvent
+    public void onEmptyLeftClick(@NotNull PlayerInteractEvent.LeftClickEmpty event) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (event.getEntityPlayer() != minecraft.player) return;
+        if (Loader.isModLoaded("bettercombat")) return;
+        ValkyrienUtils.tryOaringShip(minecraft);
     }
 }
