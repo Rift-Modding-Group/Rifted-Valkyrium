@@ -3,6 +3,7 @@ package org.valkyrienskies.mod.client.render;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.state.BlockFaceShape;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -166,6 +167,18 @@ public class ShipFluidBoundaryRenderer {
             EnumFacing side = EnumFacing.byIndex(encoded % 6);
             BlockPos pos = snapshot.origin().add(index % snapshot.sizeX(), index / snapshot.sizeX() % snapshot.sizeY(),
                     index / (snapshot.sizeX() * snapshot.sizeY()));
+
+            //fix strange z fighting between water and fluidloggable when far away
+            BlockPos neighbor = pos.offset(side);
+            int nx = neighbor.getX() - snapshot.origin().getX();
+            int ny = neighbor.getY() - snapshot.origin().getY();
+            int nz = neighbor.getZ() - snapshot.origin().getZ();
+            if (nx >= 0 && nx < snapshot.sizeX() && ny >= 0 && ny < snapshot.sizeY()
+                    && nz >= 0 && nz < snapshot.sizeZ() && world.isBlockLoaded(neighbor, false)) {
+                IBlockState state = world.getBlockState(neighbor).getActualState(world, neighbor);
+                if (state.getBlockFaceShape(world, neighbor, side.getOpposite()) == BlockFaceShape.SOLID) continue;
+            }
+
             int axis = switch (side.getAxis()) { case X -> 0; case Y -> 1; case Z -> 2; };
             minimum.set(Double.MAX_VALUE);
             maximum.set(-Double.MAX_VALUE);

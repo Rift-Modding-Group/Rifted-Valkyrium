@@ -63,7 +63,8 @@ public class ShipWaterVolume {
     private int sizeZ;
     private byte[] openFaces = new byte[0];
     private byte[] hullFaces = new byte[0];
-    private Map<Integer, Integer> partialOpenFaces = new HashMap<>();
+    private byte[] wallFaces = new byte[0];
+    private final Map<Integer, Integer> partialOpenFaces = new HashMap<>();
     private final BitSet localFluid = new BitSet();
     private final Map<IBlockState, BitSet> localFluids = new HashMap<>();
     private IBlockState[] cellStates = new IBlockState[0];
@@ -205,7 +206,38 @@ public class ShipWaterVolume {
                 // Partial hull blocks bound interior spans while retaining their flow apertures.
                 this.hullFaces[index] = partialHull ? 0 : faces;
             }
-            if (facesChanged) this.interior = findInteriorCells(this.sizeX, this.sizeY, this.sizeZ, this.openFaces, this.hullFaces);
+            if (facesChanged) {
+                this.interior = findInteriorCells(this.sizeX, this.sizeY, this.sizeZ, this.openFaces, this.hullFaces);
+                this.wallFaces = new byte[this.openFaces.length];
+                BitSet trim = new BitSet();
+                EnumFacing[] sides = EnumFacing.values();
+                for (int index = this.interior.nextSetBit(0); index >= 0; index = this.interior.nextSetBit(index + 1)) {
+                    if (this.openFaces[index] == 0 || this.air.get(index) || isFluid(this.cellStates[index])) continue;
+                    int boundary = boundaryFaces(index, this.sizeX, this.sizeY, this.sizeZ);
+                    int parts = this.partialOpenFaces.getOrDefault(index, 0xFFFFFF);
+                    boolean exposed = false;
+                    for (EnumFacing side : sides) {
+                        int outward = 1 << side.getIndex();
+                        int inward = 1 << side.getOpposite().getIndex();
+                        int offset = side.getXOffset() + this.sizeX * (side.getYOffset() + this.sizeY * side.getZOffset());
+                        int outside = index + offset;
+                        if ((boundary & outward) == 0 && (this.interior.get(outside) || (this.openFaces[outside] & inward) == 0)) continue;
+                        exposed = true;
+                        int both = outward | inward;
+                        if ((boundary & inward) != 0 || (this.openFaces[index] & both) != both) continue;
+                        int outerParts = parts >> (side.getIndex() * 4) & 15;
+                        int innerParts = parts >> (side.getOpposite().getIndex() * 4) & 15;
+                        if ((outerParts & innerParts) == 0) continue;
+                        int inside = index - offset;
+                        if (this.interior.get(inside) && (this.openFaces[inside] & outward) != 0
+                                && (this.air.get(inside) || isFluid(this.cellStates[inside]))) {
+                            this.wallFaces[index] |= (byte) outward;
+                        }
+                    }
+                    if (exposed && this.wallFaces[index] == 0) trim.set(index);
+                }
+                this.interior.andNot(trim);
+            }
             this.changedCells.clear();
             this.dirty = false;
         }
@@ -300,6 +332,23 @@ public class ShipWaterVolume {
                 fillable.andNot(dry);
                 fillable.andNot(this.localFluid);
                 fillable.and(this.interior);
+                if (fluidlogged) {
+                    BitSet hosts = (BitSet) fillable.clone();
+                    hosts.andNot(this.air);
+                    EnumFacing[] sides = EnumFacing.values();
+                    for (int index = hosts.nextSetBit(0); index >= 0; index = hosts.nextSetBit(index + 1)) {
+                        int wet = entry.getValue()[index];
+                        int outside = this.wallFaces[index] & wet;
+                        boolean leaks = false;
+                        for (EnumFacing side : sides) {
+                            if ((outside & (1 << side.getIndex())) == 0) continue;
+                            if ((wet & (1 << side.getOpposite().getIndex())) == 0) continue;
+                            leaks = true;
+                            break;
+                        }
+                        if (!leaks) fillable.clear(index);
+                    }
+                }
                 BitSet openPassages = (BitSet) this.passages.clone();
                 openPassages.andNot(dry);
                 openPassages.andNot(this.localFluid);
