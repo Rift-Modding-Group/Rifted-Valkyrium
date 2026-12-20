@@ -1,5 +1,6 @@
 package org.valkyrienskies.mixin.client.particle;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.particle.IParticleFactory;
@@ -24,6 +25,7 @@ import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.ships.ship_world.ShipParticleResolver;
 import org.valkyrienskies.mod.common.ships.ship_world.ShipParticleResolver.ResolvedShip;
+import org.valkyrienskies.mod.common.ships.ship_world.WorldClientShipManager;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
 
@@ -146,6 +148,11 @@ public abstract class MixinParticleManager {
         Particle.interpPosZ = camera.lastTickPosZ + (camera.posZ - camera.lastTickPosZ) * partialTicks;
     }
 
+    @WrapMethod(method = {"renderParticles", "renderLitParticles"})
+    private void renderWithShipLighting(@NotNull Entity camera, float partialTicks, @NotNull Operation<Void> original) {
+        WorldClientShipManager.renderParticles(camera.world, () -> original.call(camera, partialTicks));
+    }
+
     @Redirect(
         method = {"renderParticles", "renderLitParticles"},
         at = @At(
@@ -157,7 +164,10 @@ public abstract class MixinParticleManager {
             @NotNull Particle particle, BufferBuilder buffer, Entity camera, float partialTicks,
             float rotationX, float rotationZ, float rotationYZ, float rotationXY, float rotationXZ
     ) {
-        ShipParticleAnchor anchor = ShipParticleSpawner.getShipParticles(particle.world).get(particle);
+        WorldClientShipManager manager = WorldClientShipManager.getParticlePass(particle.world);
+        ShipParticleAnchor anchor = manager == null
+                ? ShipParticleSpawner.getShipParticles(particle.world).get(particle)
+                : manager.shipParticles.get(particle);
         if (anchor == null) {
             particle.renderParticle(buffer, camera, partialTicks, rotationX, rotationZ, rotationYZ, rotationXY, rotationXZ);
             return;

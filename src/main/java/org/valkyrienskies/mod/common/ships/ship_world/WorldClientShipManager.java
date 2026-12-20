@@ -1,9 +1,11 @@
 package org.valkyrienskies.mod.common.ships.ship_world;
 
 import com.google.common.collect.ImmutableList;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import org.valkyrienskies.mod.client.particle.ShipParticleAnchor;
@@ -12,6 +14,7 @@ import org.valkyrienskies.mod.client.render.ShipDynamicLighting;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.ships.QueryableShipData;
 import org.valkyrienskies.mod.common.ships.ShipData;
+import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import org.valkyrienskies.mod.common.util.multithreaded.CalledFromWrongThreadException;
 
 import javax.annotation.Nonnull;
@@ -19,6 +22,7 @@ import javax.annotation.Nullable;
 import java.util.*;
 
 public class WorldClientShipManager implements IPhysObjectWorld {
+    private static final ScopedValue<WorldClientShipManager> PARTICLE_PASS = ScopedValue.newInstance();
     @Nonnull
     public Map<Particle, ShipParticleAnchor> shipParticles = new WeakHashMap<>();
     public ShipDynamicLighting dynamicLighting = new ShipDynamicLighting();
@@ -26,6 +30,7 @@ public class WorldClientShipManager implements IPhysObjectWorld {
     private final Map<UUID, PhysicsObject> loadedShips;
     // Use LinkedHashSet as a queue because it preserves order and doesn't allow duplicates
     private final LinkedHashSet<UUID> loadQueue, unloadQueue;
+    private final Long2IntOpenHashMap particleLight = new Long2IntOpenHashMap();
     private volatile ImmutableList<PhysicsObject> threadSafeLoadedShips;
 
     public WorldClientShipManager(World world) {
@@ -33,6 +38,7 @@ public class WorldClientShipManager implements IPhysObjectWorld {
         this.loadedShips = new HashMap<>();
         this.loadQueue = new LinkedHashSet<>();
         this.unloadQueue = new LinkedHashSet<>();
+        this.particleLight.defaultReturnValue(-1);
         this.threadSafeLoadedShips = ImmutableList.of();
     }
 
@@ -45,7 +51,8 @@ public class WorldClientShipManager implements IPhysObjectWorld {
 
     @Override
     public void tick() {
-        loadAndUnloadShips();
+        this.particleLight.clear();
+        this.loadAndUnloadShips();
 
         for (PhysicsObject physicsObject : getAllLoadedPhysObj()) {
             physicsObject.onTick();
@@ -101,6 +108,7 @@ public class WorldClientShipManager implements IPhysObjectWorld {
 
     @Override
     public void onWorldUnload() {
+        this.particleLight.clear();
         this.shipParticles.clear();
         for (PhysicsObject physicsObject : this.loadedShips.values()) {
             physicsObject.getPhysicsCollideWith().close();
@@ -168,5 +176,34 @@ public class WorldClientShipManager implements IPhysObjectWorld {
     @Override
     public World getWorld() {
         return this.world;
+    }
+
+    /**
+     * Cache raw sky and block levels. Ship transforms and emitted light are evaluated at render time.
+     * */
+    public int getParticleLight(@Nonnull BlockPos position) {
+        // BlockPos packs the height into 12 bits.
+        if (position.getY() < -2048 || position.getY() > 2047) return ShipLighting.getWorldLight(this.world, position, 0);
+        long key = position.toLong();
+        int light = this.particleLight.get(key);
+        if (light < 0) {
+            light = ShipLighting.getWorldLight(this.world, position, 0);
+            this.particleLight.put(key, light);
+        }
+        return light;
+    }
+
+    public static void renderParticles(@Nonnull World world, @Nonnull Runnable render) {
+        if (world.isRemote && ValkyrienUtils.notInFakeWorldBlacklist(world) && ValkyrienUtils.getPhysObjWorld(world) instanceof WorldClientShipManager manager) {
+            ScopedValue.where(PARTICLE_PASS, manager).run(render);
+        }
+        else render.run();
+    }
+
+    @Nullable
+    public static WorldClientShipManager getParticlePass(@Nullable World world) {
+        if (!PARTICLE_PASS.isBound()) return null;
+        WorldClientShipManager manager = PARTICLE_PASS.get();
+        return manager.world == world ? manager : null;
     }
 }

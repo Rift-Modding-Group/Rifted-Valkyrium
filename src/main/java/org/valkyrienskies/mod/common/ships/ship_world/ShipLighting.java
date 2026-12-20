@@ -108,6 +108,12 @@ public class ShipLighting {
         return sky;
     }
 
+    public static int getWorldSkyLight(@NotNull World world, @NotNull ShipTransform transform, @NotNull ShipWaterVolume.Snapshot volume) {
+        AxisAlignedBB bounds = new AxisAlignedBB(volume.origin().getX(), volume.origin().getY(), volume.origin().getZ(),
+                volume.origin().getX() + volume.sizeX(), volume.origin().getY() + volume.sizeY(), volume.origin().getZ() + volume.sizeZ());
+        return getWorldSkyLight(world, transform, bounds);
+    }
+
     /**
      * Combines hull ambient sky with world block light at the transformed sample position.
      * */
@@ -116,9 +122,7 @@ public class ShipLighting {
         ShipWaterVolume.Snapshot volume = ship.getWaterVolume().getSnapshot();
         int sky;
         if (volume.isMasked(localPosition.x(), localPosition.y(), localPosition.z())) {
-            AxisAlignedBB bounds = new AxisAlignedBB(volume.origin().getX(), volume.origin().getY(), volume.origin().getZ(),
-                    volume.origin().getX() + volume.sizeX(), volume.origin().getY() + volume.sizeY(), volume.origin().getZ() + volume.sizeZ());
-            sky = getWorldSkyLight(world, transform, bounds);
+            sky = getWorldSkyLight(world, transform, volume);
         }
         else sky = getWorldSkyLight(world, transform, localPosition);
         Vector3d globalPosition = transform.getSubspaceToGlobal().transformPosition(localPosition, new Vector3d());
