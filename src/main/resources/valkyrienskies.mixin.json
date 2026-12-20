@@ -32,6 +32,7 @@
     "world.MixinClientWorld",
     "client.renderer.MixinActiveRenderInfo",
     "world.MixinBlockLiquid",
+    "client.multiplayer.MixinPlayerControllerMP",
     "client.multiplayer.MixinWorldClient",
     "mod.bettercombat.MixinEventHandlersClient",
     "mod.effortlessbuilding.MixinBlockPlacedMessage",
