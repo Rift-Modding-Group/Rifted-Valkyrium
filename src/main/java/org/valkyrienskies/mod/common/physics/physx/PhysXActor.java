@@ -29,8 +29,11 @@ public enum PhysXActor {
 
     public void setFilter(@NotNull PxShape shape) {
         PxFilterData filterData = new PxFilterData(this.bit(), this.mask(), 0, 0);
-        shape.setSimulationFilterData(filterData);
         shape.setQueryFilterData(filterData);
+        if (this == SHIP) {
+            filterData.setWord2(PxPairFlagEnum.eNOTIFY_TOUCH_FOUND.value | PxPairFlagEnum.eNOTIFY_CONTACT_POINTS.value);
+        }
+        shape.setSimulationFilterData(filterData);
         filterData.destroy();
     }
 

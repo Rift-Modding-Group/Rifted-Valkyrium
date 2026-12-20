@@ -1,6 +1,9 @@
 package org.valkyrienskies.mod.common.physics.physx;
 
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.MinecraftForge;
 import gnu.trove.map.TObjectIntMap;
 import gnu.trove.map.hash.TObjectIntHashMap;
 import org.jetbrains.annotations.NotNull;
@@ -9,16 +12,16 @@ import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.physics.BlockSection;
 import org.valkyrienskies.mod.common.physics.BlockSectionList;
 import org.valkyrienskies.mod.common.physics.physx.collision.AbstractPhysXCollisionObject;
-import org.valkyrienskies.mod.common.physics.physx.collision.PhysXBlockBreakingHandler;
+import org.valkyrienskies.mod.common.physics.physx.collision.PhysXCollisionHandler;
 import org.valkyrienskies.mod.common.physics.physx.collision.PhysXBlockSectionBody;
 import org.valkyrienskies.mod.common.physics.physx.collision.PhysXShipBody;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import physx.PxTopLevelFunctions;
 import physx.common.PxVec3;
 import physx.physics.*;
+import physx.support.PxArray_PxContactPairPoint;
 
 import java.util.*;
-import java.util.function.Consumer;
 
 /**
  * One PhysX scene for a loaded Minecraft dimension.
@@ -43,10 +46,9 @@ public class PhysXWorldBackend {
     private final List<PhysXBlockSectionBody> blockSectionsWithLiquids = new ArrayList<>();
     //helper to track last sync generation each collision object was seen in, so stale collision objects can be released
     private final TObjectIntMap<AbstractPhysXCollisionObject.Identifier> collisionObjectSyncGenerations = new TObjectIntHashMap<>();
-    //well
     private final Queue<CollisionEvent> pendingCollisionEvents = new ArrayDeque<>();
-    //collision events, currently only has the one for breaking blocks via config, but can be expanded w api (its a wip tho)
-    private final List<Consumer<CollisionEvent>> collisionListeners = new ArrayList<>();
+    private final PhysXCollisionHandler collisionHandler = new PhysXCollisionHandler();
+    private final PxArray_PxContactPairPoint contactBuffer;
     private final PxSimulationEventCallbackImpl collisionCallback;
 
     //current sync generation
@@ -69,14 +71,12 @@ public class PhysXWorldBackend {
         sceneDesc.setGravity(gravityVec);
         sceneDesc.setCpuDispatcher(this.runtime.cpuDispatcher);
         sceneDesc.setFilterShader(PxTopLevelFunctions.DefaultFilterShader());
+        this.contactBuffer = new PxArray_PxContactPairPoint(1);
         this.collisionCallback = new CollisionCallback();
         sceneDesc.setSimulationEventCallback(this.collisionCallback);
         this.scene = this.physics.createScene(sceneDesc);
         this.scene.setFlag(PxSceneFlagEnum.eENABLE_CCD, true);
         this.scene.setFlag(PxSceneFlagEnum.eENABLE_STABILIZATION, true);
-
-        //init ship/terrain collision listener
-        this.collisionListeners.add(new PhysXBlockBreakingHandler());
 
         //init materials
         for (PhysXActor actor : PhysXActor.values()) {
@@ -100,7 +100,10 @@ public class PhysXWorldBackend {
         if (this.scene.simulate((float) timeStep)) this.scene.fetchResults(true);
 
         this.updateShipsAfterSimulation();
-        this.dispatchCollisionEvents();
+        CollisionEvent event;
+        while ((event = this.pendingCollisionEvents.poll()) != null) {
+            if (hostWorld instanceof WorldServer world) this.collisionHandler.accept(world, event);
+        }
     }
 
     /**
@@ -243,27 +246,6 @@ public class PhysXWorldBackend {
         }
     }
 
-    //todo: expose this somehow to RV API as event so that ppl can make their own collision events
-    public synchronized void addCollisionListener(Consumer<CollisionEvent> listener) {
-        this.collisionListeners.add(listener);
-    }
-
-    private void dispatchCollisionEvents() {
-        List<Consumer<CollisionEvent>> listeners = new ArrayList<>(this.collisionListeners);
-
-        CollisionEvent event;
-        while ((event = this.pendingCollisionEvents.poll()) != null) {
-            for (Consumer<CollisionEvent> listener : listeners) {
-                try {
-                    listener.accept(event);
-                }
-                catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }
-        }
-    }
-
     /**
      * To free up some memory, physics related stuff must be stopped
      * when the dimension using this backend is no longer loaded.
@@ -279,7 +261,7 @@ public class PhysXWorldBackend {
         this.blockSectionsWithLiquids.clear();
         this.collisionObjectSyncGenerations.clear();
         this.pendingCollisionEvents.clear();
-        this.collisionListeners.clear();
+        this.contactBuffer.destroy();
         for (PxMaterial material : this.materials.values()) material.release();
         this.materials.clear();
         this.scene.release();
@@ -287,21 +269,11 @@ public class PhysXWorldBackend {
         this.runtime.release();
     }
 
-    @Nullable
-    private AbstractPhysXCollisionObject<?> getCollisionObject(@NotNull PxActor actor) {
-        AbstractPhysXCollisionObject.Identifier identifier = AbstractPhysXCollisionObject.getIdentifier(actor);
-        if (identifier == null) return null;
-        return this.collisionObjects.get(identifier);
-    }
-
-    /**
-     * Hold info about 2 physics objects that collide w each other
-     * */
     public record CollisionEvent(
-            AbstractPhysXCollisionObject.Identifier first,
-            AbstractPhysXCollisionObject.Identifier second,
-            @Nullable BlockSection.BlockData firstBlock,
-            @Nullable BlockSection.BlockData secondBlock
+            @NotNull PhysXShipBody.Identifier ship,
+            @NotNull AbstractPhysXCollisionObject.Identifier other,
+            @Nullable BlockSection.BlockData breakableBlock,
+            @Nullable Vec3d contactPoint
     ) {}
 
     private class CollisionCallback extends PxSimulationEventCallbackImpl {
@@ -331,7 +303,13 @@ public class PhysXWorldBackend {
                     continue;
                 }
 
-                this.queueCollision(actorA, actorB, pair.getShapes(0), pair.getShapes(1));
+                Vec3d contactPoint = null;
+                PxContactPairPoint point = PhysXWorldBackend.this.contactBuffer.begin();
+                if (pair.extractContacts(point, 1) > 0) {
+                    PxVec3 pos = point.getPosition();
+                    contactPoint = new Vec3d(pos.getX(), pos.getY(), pos.getZ());
+                }
+                this.queueCollision(actorA, actorB, pair.getShapes(0), pair.getShapes(1), contactPoint);
             }
         }
 
@@ -352,28 +330,28 @@ public class PhysXWorldBackend {
                     continue;
                 }
 
-                this.queueCollision(pair.getTriggerActor(), pair.getOtherActor(), pair.getTriggerShape(), null);
+                this.queueCollision(pair.getTriggerActor(), pair.getOtherActor(), pair.getTriggerShape(), null, null);
             }
         }
 
-        private void queueCollision(PxActor actorA, PxActor actorB, @Nullable PxShape shapeA, @Nullable PxShape shapeB) {
+        private void queueCollision(PxActor actorA, PxActor actorB, @Nullable PxShape shapeA,
+                                    @Nullable PxShape shapeB, @Nullable Vec3d contactPoint) {
             if (actorA == null || actorB == null) return;
 
-            AbstractPhysXCollisionObject.Identifier identifierA = AbstractPhysXCollisionObject.getIdentifier(actorA);
-            AbstractPhysXCollisionObject.Identifier identifierB = AbstractPhysXCollisionObject.getIdentifier(actorB);
-            if (identifierA == null || identifierB == null) return;
-
-            BlockSection.BlockData blockA = null;
-            BlockSection.BlockData blockB = null;
-
-            if (identifierA instanceof PhysXBlockSectionBody.Identifier && shapeA != null) {
-                blockA = PhysXBlockSectionBody.getBreakableBlock(shapeA);
+            AbstractPhysXCollisionObject.Identifier first = AbstractPhysXCollisionObject.getIdentifier(actorA);
+            AbstractPhysXCollisionObject.Identifier second = AbstractPhysXCollisionObject.getIdentifier(actorB);
+            if (first instanceof PhysXBlockSectionBody.Identifier terrain) {
+                first = second;
+                second = terrain;
+                shapeB = shapeA;
             }
-            if (identifierB instanceof PhysXBlockSectionBody.Identifier && shapeB != null) {
-                blockB = PhysXBlockSectionBody.getBreakableBlock(shapeB);
-            }
+            if (!(first instanceof PhysXShipBody.Identifier ship) || second == null) return;
 
-            PhysXWorldBackend.this.pendingCollisionEvents.add(new CollisionEvent(identifierA, identifierB, blockA, blockB));
+            BlockSection.BlockData block = null;
+            if (second instanceof PhysXBlockSectionBody.Identifier && shapeB != null) {
+                block = PhysXBlockSectionBody.getBreakableBlock(shapeB);
+            }
+            PhysXWorldBackend.this.pendingCollisionEvents.add(new CollisionEvent(ship, second, block, contactPoint));
         }
     }
 }

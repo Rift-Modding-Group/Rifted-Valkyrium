@@ -115,18 +115,6 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
             shape.setFlag(PxShapeFlagEnum.eTRIGGER_SHAPE, true);
             shape.setFlag(PxShapeFlagEnum.eSCENE_QUERY_SHAPE, false);
         }
-        else if (breakableBlock != null) {
-            PxFilterData existing = shape.getSimulationFilterData();
-            PxFilterData filterData = new PxFilterData();
-
-            filterData.setWord0(existing.getWord0());
-            filterData.setWord1(existing.getWord1());
-            filterData.setWord2(existing.getWord2() | PxPairFlagEnum.eNOTIFY_TOUCH_FOUND.value);
-            filterData.setWord3(existing.getWord3());
-
-            shape.setSimulationFilterData(filterData);
-            filterData.destroy();
-        }
 
         double centerX = (worldBox.minX + worldBox.maxX) * 0.5D - this.identifier.getOriginX();
         double centerY = (worldBox.minY + worldBox.maxY) * 0.5D - this.identifier.getOriginY();
@@ -154,7 +142,7 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
     @Nullable
     public static BlockSection.BlockData getBreakableBlock(@NotNull PxShape shape) {
         NativeObject data = shape.getUserData();
-        if (data == null) return null;
+        if (data == null || data.getAddress() == 0L) return null;
 
         JavaNativeRef<BlockSection.BlockData> reference = JavaNativeRef.fromNativeObject(data);
         return reference.get();

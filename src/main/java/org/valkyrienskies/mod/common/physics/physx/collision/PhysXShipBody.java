@@ -836,7 +836,7 @@ public class PhysXShipBody extends AbstractPhysXCollisionObject<PhysXShipBody.Id
 
     public static final class Identifier extends AbstractPhysXCollisionObject.Identifier {
         @NotNull
-        private final UUID shipUuid;
+        public final UUID shipUuid;
 
         public Identifier(@NotNull PhysicsObject ship) {
             this.shipUuid = ship.getUuid();
