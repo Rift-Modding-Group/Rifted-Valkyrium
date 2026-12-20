@@ -1,5 +1,6 @@
 package org.valkyrienskies.mod.common.ships.ship_world;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -12,6 +13,7 @@ import org.joml.Vector3d;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.item.ItemPhysicsStick;
 import org.valkyrienskies.mod.common.physics.PhysicsCalculations;
+import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.IShipForces;
 import valkyrienwarfare.api.IShipForcesInducer;
 import valkyrienwarfare.api.TransformType;
@@ -48,6 +50,23 @@ public class PhysicsStickController implements IShipForcesInducer {
         this.target = new HoldTarget(
                 target, calculateHoldRotation(rotation, grabYaw, grabYaw), System.nanoTime() + 500_000_000L
         );
+    }
+
+    public static boolean isHolding(Entity entity, UUID shipId) {
+        if (!(entity instanceof EntityPlayer player) || !player.isEntityAlive() || player.isSpectator()) return false;
+
+        ItemStack main = player.getHeldItemMainhand();
+        ItemStack off = player.getHeldItemOffhand();
+        int dimension = player.world.provider.getDimension();
+        if (!ItemPhysicsStick.isMovingShip(main, dimension, shipId)
+                && !ItemPhysicsStick.isMovingShip(off, dimension, shipId)) return false;
+
+        // Clients receive the selection on the held stack. Only the server owns the controller.
+        if (player.world.isRemote) return true;
+        PhysicsObject ship = ValkyrienUtils.getServerShipManager(player.world).getPhysObjectFromUUID(shipId);
+        if (ship == null || ship.physicsStickController == null) return false;
+        PhysicsStickController controller = ship.physicsStickController;
+        return controller.playerId.equals(player.getUniqueID()) && (controller.stack == main || controller.stack == off);
     }
 
     public static void tick(PhysicsObject ship) {

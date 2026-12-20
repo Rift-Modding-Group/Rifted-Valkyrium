@@ -81,7 +81,7 @@ public class EntityDraggable {
                     || entityBox.maxZ <= boatBox.minZ || entityBox.minZ >= boatBox.maxZ) continue;
 
             ShipData boatShip = getActiveShip(boat);
-            if (boatShip != null && !boatShip.isPeggedTo(entity)) return boatShip;
+            if (boatShip != null && !boatShip.ignoresCollisionWith(entity)) return boatShip;
         }
         return null;
     }
@@ -97,7 +97,7 @@ public class EntityDraggable {
         if (draggable == null) return null;
 
         ShipData carryingShip = draggable.getLastTouchedShip();
-        if (carryingShip == null || carryingShip.isPeggedTo(entity)
+        if (carryingShip == null || carryingShip.ignoresCollisionWith(entity)
                 || draggable.getTicksSinceTouchedShip() >= VSConfig.ticksToStickToShip) return null;
 
         IPhysObjectWorld physObjectWorld = ValkyrienUtils.getPhysObjWorld(entity.world);
@@ -114,7 +114,7 @@ public class EntityDraggable {
     public static boolean startTrackingShip(@NotNull Entity entity, @NotNull ShipData ship) {
         // EntityMountable already derives its position from the ship every tick.
         // Generic dragging would apply the ship transform a second time to it and its passengers.
-        if (entity instanceof EntityMountable || ship.isPeggedTo(entity)) return false;
+        if (entity instanceof EntityMountable || ship.ignoresCollisionWith(entity)) return false;
 
         IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
         if (draggable == null) return false;
@@ -250,9 +250,8 @@ public class EntityDraggable {
         IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
         if (draggable == null) return;
 
-        //entity pegged to ship also counts as touchin le ship
         ShipData trackedShip = draggable.getLastTouchedShip();
-        if (trackedShip != null && trackedShip.isPeggedTo(entity)) {
+        if (trackedShip != null && trackedShip.ignoresCollisionWith(entity)) {
             draggable.setLastTouchedShip(null);
             draggable.setTicksSinceTouchedShip(VSConfig.ticksToStickToShip);
             draggable.setAddedLinearVelocity(new Vector3d());
@@ -356,7 +355,7 @@ public class EntityDraggable {
                         ? null : physObjectWorld.getPhysObjectFromUUID(shipLocalMovementData.getShipUuid());
                 if (physicsObject == null) return;
 
-                if (physicsObject.getShipData().isPeggedTo(entity)) {
+                if (physicsObject.getShipData().ignoresCollisionWith(entity)) {
                     shipLocalMovementData.clear();
                     return;
                 }

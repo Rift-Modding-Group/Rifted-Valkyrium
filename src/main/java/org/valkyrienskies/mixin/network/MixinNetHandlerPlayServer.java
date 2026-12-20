@@ -37,6 +37,7 @@ import org.valkyrienskies.mod.common.ships.chunk_claims.ShipChunkAllocator;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
+import org.valkyrienskies.mod.common.ships.ship_world.PhysicsStickController;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.util.VSMath;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
@@ -276,7 +277,7 @@ public abstract class MixinNetHandlerPlayServer {
             ShipData lastTouchedShip = null;
             if (lastTouchedShipId != null) {
                 PhysicsObject shipObject = ValkyrienUtils.getServerShipManager(world).getPhysObjectFromUUID(lastTouchedShipId);
-                if (shipObject == null) {
+                if (shipObject == null || PhysicsStickController.isHolding(this.player, lastTouchedShipId)) {
                     IEntityShipDraggable draggable = this.player.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
                     if (draggable != null) EntityDraggable.clearUnloadedShipTracking(draggable, lastTouchedShipId);
                     return;
