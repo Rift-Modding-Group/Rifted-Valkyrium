@@ -31,6 +31,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -47,6 +48,8 @@ public class ShipFluidBoundaryRenderer {
     private TextureAtlasSprite atlasStamp;
     private final Map<BlockRenderLayer, BufferBuilder.State> layers = new EnumMap<>(BlockRenderLayer.class);
     private final Map<BlockRenderLayer, BufferBuilder> builders = new EnumMap<>(BlockRenderLayer.class);
+    private final Long2ObjectOpenHashMap<FluidCell> cells = new Long2ObjectOpenHashMap<>();
+    private final Map<IBlockState, FluidMaterial> materials = new IdentityHashMap<>();
 
     public static void render(ShipFluidBoundaryRenderer renderer, PhysicsObject ship, BlockRenderLayer layer, BlockPos offset) {
         ShipWaterVolume.Snapshot current = ship.getWaterVolume().getSnapshot();
@@ -54,39 +57,48 @@ public class ShipFluidBoundaryRenderer {
         Minecraft minecraft = Minecraft.getMinecraft();
         World world = ship.getWorld();
         ShipTransform renderTransform = ship.getShipTransformationManager().getRenderTransform();
-        TextureAtlasSprite stamp = minecraft.getTextureMapBlocks().getAtlasSprite("minecraft:blocks/water_still");
-        if (renderer.snapshot != current || renderer.worldTick != world.getTotalWorldTime()
-                || !renderer.transform.equals(renderTransform.getSubspaceToGlobal()) || renderer.atlasStamp != stamp) {
+        TextureMap atlas = minecraft.getTextureMapBlocks();
+        TextureAtlasSprite stamp = atlas.getAtlasSprite("minecraft:blocks/water_still");
+        long tick = world.getTotalWorldTime();
+        boolean refresh = renderer.snapshot != current || renderer.worldTick != tick || renderer.atlasStamp != stamp;
+        if (refresh || !renderer.transform.equals(renderTransform.getSubspaceToGlobal())) {
+            if (refresh) {
+                renderer.cells.clear();
+                renderer.materials.clear();
+            }
             if (renderer.snapshot != current) renderer.faces = collectFaces(current);
             renderer.snapshot = current;
-            renderer.worldTick = world.getTotalWorldTime();
+            renderer.worldTick = tick;
             renderer.transform.set(renderTransform.getSubspaceToGlobal());
             renderer.atlasStamp = stamp;
             renderer.layers.clear();
             for (BufferBuilder builder : renderer.builders.values()) {
                 builder.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
             }
-            for (Face face : build(world, current, renderTransform, renderer.faces)) {
-                Fluid fluid = FluidRegistry.lookupFluidForBlock(face.state().getBlock());
-                if (face.state().getBlock() instanceof IFluidBlock block) fluid = block.getFluid();
-                if (fluid == null) continue;
-                ResourceLocation texture = fluid.getFlowing();
-                if (face.side().getAxis() == EnumFacing.Axis.Y || texture == null) texture = fluid.getStill();
-                if (texture == null) continue;
-                TextureAtlasSprite sprite = minecraft.getTextureMapBlocks().getAtlasSprite(texture.toString());
-                int color = fluid.getColor(world, face.worldPos());
-                if (face.state().getBlock() instanceof BlockLiquid) {
-                    color = 0xFF000000 | minecraft.getBlockColors().colorMultiplier(face.state(), world, face.worldPos(), 0) & 0xFFFFFF;
+            visitFaces(world, current, renderTransform, renderer.faces, renderer.cells, (cell, pos, side, vertices, vertexCount) -> {
+                if (cell.material == null) {
+                    IBlockState state = cell.sample.state();
+                    FluidMaterial material = renderer.materials.get(state);
+                    if (material == null) {
+                        Fluid fluid;
+                        if (state.getBlock() instanceof IFluidBlock block) fluid = block.getFluid();
+                        else fluid = FluidRegistry.lookupFluidForBlock(state.getBlock());
+                        if (fluid == null) return;
+                        material = new FluidMaterial(fluid, state, atlas, renderer.builders);
+                        renderer.materials.put(state, material);
+                    }
+                    cell.material = material;
+                    if (state.getBlock() instanceof BlockLiquid) {
+                        cell.color = 0xFF000000 | minecraft.getBlockColors().colorMultiplier(state, world, cell.position, 0) & 0xFFFFFF;
+                    }
+                    else cell.color = material.fluid.getColor(world, cell.position);
+                    cell.light = ShipLighting.getWorldLight(world, cell.position, material.fluid.getLuminosity(world, cell.position));
                 }
-                int light = ShipLighting.getWorldLight(world, face.worldPos(), fluid.getLuminosity(world, face.worldPos()));
-                for (BlockRenderLayer target : BlockRenderLayer.values()) {
-                    if (!face.state().getBlock().canRenderInLayer(face.state(), target)) continue;
-                    BufferBuilder builder = renderer.builders.computeIfAbsent(target, ignored -> {
-                        BufferBuilder buffer = new BufferBuilder(4096);
-                        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
-                        return buffer;
-                    });
-                    int vertexCount = face.vertices().size();
+                TextureAtlasSprite sprite = side.getAxis() == EnumFacing.Axis.Y ? cell.material.top : cell.material.wall;
+                if (sprite == null) return;
+                int color = cell.color;
+                int light = cell.light;
+                for (BufferBuilder builder : cell.material.buffers) {
                     int triangles = vertexCount - 2;
                     if (vertexCount == 4) triangles = 1;
                     for (int triangle = 1; triangle <= triangles; triangle++) {
@@ -98,13 +110,13 @@ public class ShipFluidBoundaryRenderer {
                                 case 1 -> triangle;
                                 default -> triangle + 1;
                             };
-                            Vector3d point = face.vertices().get(vertex);
+                            Vector3d point = vertices[vertex];
                             double u;
                             double v;
-                            if (face.side().getAxis() == EnumFacing.Axis.X) u = point.z - face.localPos().getZ();
-                            else u = point.x - face.localPos().getX();
-                            if (face.side().getAxis() == EnumFacing.Axis.Y) v = point.z - face.localPos().getZ();
-                            else v = 1D - (point.y - face.localPos().getY());
+                            if (side.getAxis() == EnumFacing.Axis.X) u = point.z - pos.getZ();
+                            else u = point.x - pos.getX();
+                            if (side.getAxis() == EnumFacing.Axis.Y) v = point.z - pos.getZ();
+                            else v = 1D - (point.y - pos.getY());
                             builder.pos(point.x - offset.getX(), point.y - offset.getY(), point.z - offset.getZ())
                                     .color(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24)
                                     .tex(sprite.getInterpolatedU(u * 16D), sprite.getInterpolatedV(v * 16D))
@@ -112,7 +124,7 @@ public class ShipFluidBoundaryRenderer {
                         }
                     }
                 }
-            }
+            });
             for (Map.Entry<BlockRenderLayer, BufferBuilder> entry : renderer.builders.entrySet()) {
                 if (entry.getValue().getVertexCount() > 0) {
                     renderer.layers.put(entry.getKey(), entry.getValue().getVertexState());
@@ -149,7 +161,19 @@ public class ShipFluidBoundaryRenderer {
 
     public static List<Face> build(World world, ShipWaterVolume.Snapshot snapshot, ShipTransform transform, int[] faces) {
         List<Face> surfaces = new ArrayList<>();
-        Long2ObjectOpenHashMap<ShipWaterVolume.FluidSample> samples = new Long2ObjectOpenHashMap<>();
+        visitFaces(world, snapshot, transform, faces, new Long2ObjectOpenHashMap<>(), (cell, pos, side, vertices, count) -> {
+            List<Vector3d> local = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) local.add(new Vector3d(vertices[i]));
+            surfaces.add(new Face(cell.sample.state(), cell.position, pos, side, local));
+        });
+        return surfaces;
+    }
+
+    private static void visitFaces(
+            World world, ShipWaterVolume.Snapshot snapshot, ShipTransform transform, int[] faces,
+            Long2ObjectOpenHashMap<FluidCell> cells, FaceConsumer consumer
+    ) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         Vector3d[] polygon = new Vector3d[4];
         Vector3d[] clipped = new Vector3d[10];
         Vector3d[] scratch = new Vector3d[10];
@@ -165,8 +189,11 @@ public class ShipFluidBoundaryRenderer {
         for (int encoded : faces) {
             int index = encoded / 6;
             EnumFacing side = EnumFacing.byIndex(encoded % 6);
-            BlockPos pos = snapshot.origin().add(index % snapshot.sizeX(), index / snapshot.sizeX() % snapshot.sizeY(),
-                    index / (snapshot.sizeX() * snapshot.sizeY()));
+            BlockPos pos = snapshot.origin().add(
+                    index % snapshot.sizeX(),
+                    index / snapshot.sizeX() % snapshot.sizeY(),
+                    index / (snapshot.sizeX() * snapshot.sizeY())
+            );
 
             //fix strange z fighting between water and fluidloggable when far away
             BlockPos neighbor = pos.offset(side);
@@ -196,11 +223,18 @@ public class ShipFluidBoundaryRenderer {
             for (int z = (int) Math.floor(minimum.z); z <= Math.floor(maximum.z); z++) {
                 for (int y = (int) Math.floor(minimum.y); y <= Math.floor(maximum.y); y++) {
                     for (int x = (int) Math.floor(minimum.x); x <= Math.floor(maximum.x); x++) {
-                        BlockPos worldPos = new BlockPos(x, y, z);
-                        long key = worldPos.toLong();
-                        if (!samples.containsKey(key)) samples.put(key, ShipWaterVolume.fluidSample(world, worldPos));
-                        ShipWaterVolume.FluidSample fluid = samples.get(key);
-                        if (fluid == null) continue;
+                        long key = cursor.setPos(x, y, z).toLong();
+                        FluidCell cell = cells.get(key);
+                        if (cell == null) {
+                            if (cells.containsKey(key)) continue;
+                            BlockPos worldPos = cursor.toImmutable();
+                            ShipWaterVolume.FluidSample sample = ShipWaterVolume.fluidSample(world, worldPos);
+                            if (sample != null) cell = new FluidCell(worldPos, sample);
+                            cells.put(key, cell);
+                            if (cell == null) continue;
+                        }
+                        ShipWaterVolume.FluidSample fluid = cell.sample;
+                        if (fluid.maxY() < minimum.y || fluid.minY() > maximum.y) continue;
                         int count = 4;
                         for (int i = 0; i < count; i++) clipped[i].set(polygon[i]);
                         // A convex quad gains at most one vertex per clipping plane.
@@ -227,16 +261,14 @@ public class ShipFluidBoundaryRenderer {
                                     .cross(secondEdge.set(clipped[i + 1]).sub(clipped[0])).length();
                         }
                         if (area < 0.00000001D) continue;
-                        List<Vector3d> local = new ArrayList<>(count);
                         for (int i = 0; i < count; i++) {
-                            local.add(transform.getGlobalToSubspace().transformPosition(clipped[i], new Vector3d()));
+                            transform.getGlobalToSubspace().transformPosition(clipped[i]);
                         }
-                        surfaces.add(new Face(fluid.state(), worldPos, pos, side, local));
+                        consumer.accept(cell, pos, side, clipped, count);
                     }
                 }
             }
         }
-        return surfaces;
     }
 
     private static int clip(Vector3d[] polygon, int count, int axis, double boundary, boolean lower, Vector3d[] clipped) {
@@ -259,4 +291,52 @@ public class ShipFluidBoundaryRenderer {
     }
 
     public record Face(IBlockState state, BlockPos worldPos, BlockPos localPos, EnumFacing side, List<Vector3d> vertices) {}
+
+
+    private static class FluidCell {
+        private final BlockPos position;
+        private final ShipWaterVolume.FluidSample sample;
+        @Nullable
+        private FluidMaterial material;
+        private int color;
+        private int light;
+
+        private FluidCell(BlockPos position, ShipWaterVolume.FluidSample sample) {
+            this.position = position;
+            this.sample = sample;
+        }
+    }
+
+    private static class FluidMaterial {
+        private final Fluid fluid;
+        @Nullable
+        private final TextureAtlasSprite top;
+        @Nullable
+        private final TextureAtlasSprite wall;
+        private final BufferBuilder[] buffers;
+
+        private FluidMaterial(Fluid fluid, IBlockState state, TextureMap atlas, Map<BlockRenderLayer, BufferBuilder> builders) {
+            this.fluid = fluid;
+            ResourceLocation still = fluid.getStill();
+            ResourceLocation flowing = fluid.getFlowing();
+            this.top = still == null ? null : atlas.getAtlasSprite(still.toString());
+            this.wall = flowing == null ? this.top : atlas.getAtlasSprite(flowing.toString());
+            List<BufferBuilder> targets = new ArrayList<>();
+            for (BlockRenderLayer layer : BlockRenderLayer.values()) {
+                if (!state.getBlock().canRenderInLayer(state, layer)) continue;
+                targets.add(builders.computeIfAbsent(layer, ignored -> {
+                    BufferBuilder buffer = new BufferBuilder(4096);
+                    buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
+                    return buffer;
+                }));
+            }
+            this.buffers = targets.toArray(BufferBuilder[]::new);
+        }
+    }
+
+    @FunctionalInterface
+    private interface FaceConsumer {
+        // The vertex array belongs to the clipper and is reused after this call.
+        void accept(FluidCell cell, BlockPos localPos, EnumFacing side, Vector3d[] vertices, int count);
+    }
 }
