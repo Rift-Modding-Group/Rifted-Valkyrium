@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.physics.BlockSection;
 import org.valkyrienskies.mod.common.physics.BlockSectionList;
+import org.valkyrienskies.mod.common.physics.PhysicsUtils;
 import org.valkyrienskies.mod.common.physics.physx.collision.AbstractPhysXCollisionObject;
 import org.valkyrienskies.mod.common.physics.physx.collision.PhysXCollisionHandler;
 import org.valkyrienskies.mod.common.physics.physx.collision.PhysXBlockSectionBody;
@@ -273,6 +274,7 @@ public class PhysXWorldBackend {
             @NotNull PhysXShipBody.Identifier ship,
             @NotNull AbstractPhysXCollisionObject.Identifier other,
             @Nullable BlockSection.BlockData breakableBlock,
+            @Nullable BlockSection.BlockData liquidBlock,
             @Nullable Vec3d contactPoint
     ) {}
 
@@ -348,10 +350,20 @@ public class PhysXWorldBackend {
             if (!(first instanceof PhysXShipBody.Identifier ship) || second == null) return;
 
             BlockSection.BlockData block = null;
+            BlockSection.BlockData liquidBlock = null;
             if (second instanceof PhysXBlockSectionBody.Identifier && shapeB != null) {
-                block = PhysXBlockSectionBody.getBreakableBlock(shapeB);
+                BlockSection.BlockData shapeData = PhysXBlockSectionBody.getBreakableBlock(shapeB);
+                if (shapeData != null) {
+                    if (shapeData.liquid()) {
+                        liquidBlock = shapeData;
+                        if (PhysicsUtils.isShipBreakableBlock(shapeData.state())) block = shapeData;
+                    }
+                    else {
+                        block = shapeData;
+                    }
+                }
             }
-            PhysXWorldBackend.this.pendingCollisionEvents.add(new CollisionEvent(ship, second, block, contactPoint));
+            PhysXWorldBackend.this.pendingCollisionEvents.add(new CollisionEvent(ship, second, block, liquidBlock, contactPoint));
         }
     }
 }

@@ -1,5 +1,6 @@
 package org.valkyrienskies.mod.common.physics.physx.collision;
 
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -48,14 +49,22 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
         // Merge compatible blocks to minimize shape count, keeping breakable
         // and non-full blocks separate for precise collision handling.
         GreedyBlockMerger mergeableLiquidBlocks = new GreedyBlockMerger();
+        GreedyBlockMerger mergeableWaterBlocks = new GreedyBlockMerger();
         GreedyBlockMerger mergeableSolidBlocks = new GreedyBlockMerger();
+        Map<BlockPos, BlockSection.BlockData> waterBlocksByPos = new HashMap<>();
         List<BlockSection.BlockData> separateBlocks = new ArrayList<>();
         for (BlockSection.BlockData block : blocks) {
             boolean breakable = PhysicsUtils.isShipBreakableBlock(block.state());
 
             if (block.liquid()) {
                 mergeableLiquidBlocks.add(block.pos());
-                if (breakable) separateBlocks.add(block);
+                if (breakable) {
+                    separateBlocks.add(block);
+                }
+                else if (block.state().getMaterial() == Material.WATER) {
+                    mergeableWaterBlocks.add(block.pos());
+                    waterBlocksByPos.put(block.pos(), block);
+                }
             }
             else if (breakable) {
                 separateBlocks.add(block);
@@ -69,6 +78,12 @@ public class PhysXBlockSectionBody extends AbstractPhysXCollisionObject<PhysXBlo
         }
 
         mergeableLiquidBlocks.forEachMergedBlockBox((box, mergedBlocks) -> this.liquidBoxes.add(box));
+
+        //attach merged water boxes as trigger shapes so liquid entry fires collision events.
+        mergeableWaterBlocks.forEachMergedBlockBox((box, mergedBlocks) -> {
+            BlockSection.BlockData representative = mergedBlocks.isEmpty() ? null : waterBlocksByPos.get(mergedBlocks.get(0));
+            this.attachBoxShape(box, representative, true);
+        });
 
         //attach merged full-block boxes as solid collision shapes.
         mergeableSolidBlocks.forEachMergedBlockBox((box, mergedBlocks) -> this.attachBoxShape(box, null, false));
