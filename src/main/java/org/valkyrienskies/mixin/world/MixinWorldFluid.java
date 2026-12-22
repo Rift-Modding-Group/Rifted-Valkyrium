@@ -32,6 +32,20 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @Mixin(World.class)
 @ParametersAreNonnullByDefault
 public abstract class MixinWorldFluid {
+    /**
+     * Masks world fluid blocks inside dry ship air pockets when living entities query getBlockState directly.
+     */
+    @Inject(method = "getBlockState", at = @At("RETURN"), cancellable = true)
+    private void maskFluidBlockStateDuringEntityUpdate(BlockPos pos, CallbackInfoReturnable<IBlockState> callback) {
+        if (!ShipWaterVolume.isEntityFluidReadMasked()) return;
+        IBlockState state = callback.getReturnValue();
+        if (!ShipWaterVolume.isFluid(state)) return;
+        World world = (World) (Object) this;
+        if (ShipWaterVolume.isDry(world, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D)) {
+            callback.setReturnValue(Blocks.AIR.getDefaultState());
+        }
+    }
+
     @WrapOperation(
             method = {"handleMaterialAcceleration", "isMaterialInBB", "containsAnyLiquid", "isFlammableWithin"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;getBlockState(Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/block/state/IBlockState;"),

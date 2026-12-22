@@ -50,6 +50,8 @@ import java.util.function.IntUnaryOperator;
 public class ShipWaterVolume {
     //dense grids are bounded to two million cells, use section storage for larger hulls
     private static final int MAX_VOLUME = 2_000_000;
+    private static final ThreadLocal<Integer> ENTITY_FLUID_MASK_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private volatile Snapshot snapshot = new Snapshot(BlockPos.ORIGIN, 0, 0, 0, new BitSet(), new BitSet(), new BitSet());
     private boolean dirty = true;
     private boolean hullBoundsDirty = true;
@@ -728,6 +730,26 @@ public class ShipWaterVolume {
         FluidSample sample = fluidSample(world, new BlockPos(x, y, z));
         if (sample == null || !sample.contains(y)) return y;
         return sample.maxY();
+    }
+
+    public static boolean isEntityFluidReadMasked() {
+        return ENTITY_FLUID_MASK_DEPTH.get() > 0;
+    }
+
+    /**
+     * Masks world fluid reads inside dry ship air pockets for the duration of the given action.
+     */
+    public static void runWithMaskedEntityFluidReads(Runnable action) {
+        int previousDepth = ENTITY_FLUID_MASK_DEPTH.get();
+        ENTITY_FLUID_MASK_DEPTH.set(previousDepth + 1);
+        try {
+            action.run();
+        }
+        catch (RuntimeException | Error failure) {
+            ENTITY_FLUID_MASK_DEPTH.set(previousDepth);
+            throw failure;
+        }
+        ENTITY_FLUID_MASK_DEPTH.set(previousDepth);
     }
 
     public static boolean isDry(World world, double x, double y, double z) {

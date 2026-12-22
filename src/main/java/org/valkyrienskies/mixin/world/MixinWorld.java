@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.*;
@@ -29,6 +30,7 @@ import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.config.VSConfig.ExplosionMode;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityCollisionInjector;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
+import org.valkyrienskies.mod.common.ships.fluids.ShipWaterVolume;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.IHasShipManager;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
@@ -97,17 +99,22 @@ public abstract class MixinWorld {
             )
     )
     private void tickAlignedEntityInShipSpace(@NotNull Entity entity, @NotNull Operation<Void> original) {
-        if (!entity.world.isRemote && !entity.isRiding() && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())) {
-            IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-            if (anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity))) {
-                PhysicsObject ship = ValkyrienUtils.getPhysoManagingBlock(entity.world, anchor.getLocalAnchorBlock()).orElse(null);
-                if (ship != null) {
-                    ImplCapabilityShipAnchoredMount.tickAlignedEntity(entity, ship, anchor, () -> original.call(entity));
-                    return;
+        Runnable tickAction = () -> {
+            if (!entity.world.isRemote && !entity.isRiding() && ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())) {
+                IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+                if (anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity))) {
+                    PhysicsObject ship = ValkyrienUtils.getPhysoManagingBlock(entity.world, anchor.getLocalAnchorBlock()).orElse(null);
+                    if (ship != null) {
+                        ImplCapabilityShipAnchoredMount.tickAlignedEntity(entity, ship, anchor, () -> original.call(entity));
+                        return;
+                    }
                 }
             }
-        }
-        original.call(entity);
+            original.call(entity);
+        };
+
+        if (entity instanceof EntityLivingBase) ShipWaterVolume.runWithMaskedEntityFluidReads(tickAction);
+        else tickAction.run();
     }
 
     private static boolean isBoundingBoxTooLarge(AxisAlignedBB alignedBB) {
