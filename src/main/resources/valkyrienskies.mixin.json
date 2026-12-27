@@ -57,6 +57,7 @@
     "mod.securitycraft.MixinSetCameraView"
   ],
   "mixins": [
+    "mod.riftlib.MixinRiftLibRaySegment",
     "entity.MixinEntity",
     "tileentity.MixinTileEntityPiston",
     "entity.MixinEntityArrow",
