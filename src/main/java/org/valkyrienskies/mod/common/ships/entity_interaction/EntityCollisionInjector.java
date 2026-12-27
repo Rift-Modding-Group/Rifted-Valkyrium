@@ -54,7 +54,6 @@ public class EntityCollisionInjector {
         final double origPosX = entity.posX;
         final double origPosY = entity.posY;
         final double origPosZ = entity.posZ;
-        boolean isLiving = entity instanceof EntityLivingBase;
         Vec3d velocity = new Vec3d(dx, dy, dz);
         TransformedAABB playerBeforeMove = new TransformedAABB(entity.getEntityBoundingBox());
         List<ShipCollisionBox> colPolys = getCollidingPolygonsAndDoBlockCols(entity, velocity);
@@ -157,6 +156,7 @@ public class EntityCollisionInjector {
         final Vector3dc velVec = new Vector3d(dx, dy, dz);
 
         sortCollisionsByTime(colPolys, playerBeforeMove, velVec);
+        boolean steppedUp = false;
 
         for (ShipCollisionBox shipPoly : colPolys) {
                 try {
@@ -169,10 +169,6 @@ public class EntityCollisionInjector {
 
                         Vector3d response = fast.getCollisions()[fast.getMinDistanceIndex()]
                             .getResponse();
-                        // TODO: Add more potential yResponses
-                        double stepSquared = entity.stepHeight * entity.stepHeight;
-                        // Do not do stair stepping if the player is on a ladder.
-                        boolean isStep = isLiving && entity.onGround && !isPlayerOnLadder;
                         // Resolve walkable support vertically; reserve step-up responses for obstacles.
                         if (response.y >= 0
                             && VSMath.canStandOnNormal(
@@ -184,59 +180,41 @@ public class EntityCollisionInjector {
 
                             response = slowButStopped;
                         }
-                        else if (isStep) {
-                            EntityLivingBase living = (EntityLivingBase) entity;
-                            if (Math.abs(living.moveForward) > .01
-                                || Math.abs(living.moveStrafing) > .01) {
-                                for (int i = 3; i < 6; i++) {
-                                    Vector3d tempResponse = fast.getCollisions()[i].getResponse();
-                                    if (tempResponse.y > 0
-                                        && VSMath.canStandOnNormal(
-                                        fast.getCollisions()[i].getCollisionNormal())
-                                        && tempResponse.lengthSquared() < stepSquared) {
-                                        if (tempResponse.lengthSquared() < .1) {
-                                            // Too small to be a real step, let it through
-                                            response = tempResponse;
-                                        } else {
-                                            // System.out.println("Try Stepping!");
-                                            AxisAlignedBB axisalignedbb = entity
-                                                .getEntityBoundingBox()
-                                                .offset(tempResponse.x, tempResponse.y,
-                                                    tempResponse.z);
+                        else if (entity instanceof EntityLivingBase living && entity.onGround && !isPlayerOnLadder
+                                && entity.stepHeight > 0F && (dx != 0D || dz != 0D)
+                                && (entity.isBeingRidden() || Math.abs(living.moveForward) > .01 || Math.abs(living.moveStrafing) > .01)
+                        ) {
+                            // Mounts can receive rider input directly in travel. Measure the rise from the
+                            // starting feet, independently of gravity and any earlier support correction.
+                            Vector3d horizontal = new Vector3d(dx + total.x, 0D, dz + total.z);
+                            for (int i = 3; i < 6; i++) {
+                                Vector3dc normal = shipPoly.normals[i];
+                                if (!VSMath.canStandOnNormal(normal)) continue;
+                                if (normal.y() < 0D) normal = normal.negate(new Vector3d());
+                                double top = normal.dot(shipPoly.getVertices()[0]);
+                                double feet = normal.dot(playerBeforeMove.getVertices()[0]);
+                                for (Vector3dc vertex : shipPoly.getVertices()) top = Math.max(top, normal.dot(vertex));
+                                for (Vector3dc vertex : playerBeforeMove.getVertices()) feet = Math.min(feet, normal.dot(vertex));
+                                double rise = (top - feet - normal.dot(horizontal)) / normal.y();
+                                if (rise <= 0D || rise > entity.stepHeight + 1E-7D || rise < dy + total.y) continue;
 
-                                            // Don't allow the player to step if the step will put them in another polygon.
-                                            boolean collidesWithAnything = false;
-                                            {
-                                                final AxisAlignedBB newEntityBBShrunk = axisalignedbb.shrink(.15);
-                                                final TransformedAABB newEntityBBShrunkPolygon = new TransformedAABB(newEntityBBShrunk);
-                                                for (ShipCollisionBox potentialStepCollision : colPolys) {
-                                                    if (potentialStepCollision == shipPoly) {
-                                                        continue; // Don't run this on ourself
-                                                    }
-                                                    if (potentialStepCollision.getEnclosedAABB().intersects(newEntityBBShrunk)) {
-                                                        // Finer check
-                                                        final EntityPolygonCollider checkIfStepCollidesWithBlock = new EntityPolygonCollider(newEntityBBShrunkPolygon,
-                                                                potentialStepCollision, potentialStepCollision.normals, new Vector3d());
-
-                                                        checkIfStepCollidesWithBlock.processData();
-
-                                                        if (!checkIfStepCollidesWithBlock.arePolygonsSeparated()) {
-                                                            collidesWithAnything = true;
-                                                            break;
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            if (!collidesWithAnything) {
-                                                entity.setEntityBoundingBox(axisalignedbb);
-                                                // I think this correct, but it may create more problems than it solves
-                                                response.zero();
-                                                entity.resetPositionToBB();
-                                            }
-                                        }
+                                // Vanilla moves vertically first, then crosses the lip at the raised height.
+                                AxisAlignedBB before = playerBeforeMove.getEnclosedAABB();
+                                if (!entity.world.getCollisionBoxes(entity, before.expand(0D, rise, 0D).shrink(1E-7D)).isEmpty()) continue;
+                                TransformedAABB raised = new TransformedAABB(before.offset(0D, rise, 0D));
+                                boolean blocked = false;
+                                for (ShipCollisionBox other : colPolys) {
+                                    if (other == shipPoly) continue;
+                                    if (!new EntityPolygonCollider(raised, other, other.normals, horizontal).arePolygonsSeparated()) {
+                                        blocked = true;
+                                        break;
                                     }
                                 }
+                                if (!blocked) {
+                                    response.set(0D, rise - dy - total.y, 0D);
+                                    steppedUp = true;
+                                }
+                                break;
                             }
                         }
 
@@ -281,7 +259,7 @@ public class EntityCollisionInjector {
         dy += total.y;
         dz += total.z;
 
-        boolean alreadyOnGround = entity.onGround && (dy == origDy) && origDy < 0;
+        boolean alreadyOnGround = steppedUp || entity.onGround && dy == origDy && origDy < 0D;
         Vector3d original = new Vector3d(origDx, origDy, origDz);
         Vector3d newMov = new Vector3d(dx - origDx, dy - origDy, dz - origDz);
         entity.collidedHorizontally = original.dot(newMov) < 0;
