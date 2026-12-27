@@ -150,6 +150,25 @@ dependencies {
 apply from: 'gradle/scripts/dependencies.gradle'
 apply from: 'gradle/scripts/legacy.gradle'
 
+//for the android masterrace
+def androidPhysxDir = layout.buildDirectory.dir('physxAndroid')
+def unpackAndroidPhysx = tasks.register('unpackAndroidPhysx', Sync) {
+    from({ zipTree(configurations.physxAndroid.singleFile) }) {
+        include 'classes.jar', 'jni/arm64-v8a/libPhysXJniBindings_64.so'
+    }
+    into androidPhysxDir
+}
+
+def compileAndroidLoader = tasks.register('compileAndroidLoader', JavaCompile) {
+    dependsOn unpackAndroidPhysx
+    source 'src/android/java'
+    classpath = files(androidPhysxDir.map { it.file('classes.jar') })
+    destinationDirectory = layout.buildDirectory.dir('classes/java/android')
+    javaCompiler = javaToolchains.compilerFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
 tasks.named('stripLegacyContent') {
     dependsOn tasks.named(remapTaskName)
     inputs.file(tasks.named(remapTaskName).flatMap { it.archiveFile })
@@ -197,6 +216,14 @@ tasks.register('verifyModJars') {
                     }
                 }
                 List<String> requiredEntries = ["${mod_id}.mixin.json".toString()]
+                if (enable_shadow.toBoolean()) {
+                    requiredEntries.addAll([
+                            'physx/NativeObject.class',
+                            'physxandroid/NativeObject.class',
+                            'de/fabmax/physxandroid/Loader.class',
+                            'jni/arm64-v8a/libPhysXJniBindings_64.so'
+                    ])
+                }
                 if (is_coremod.toBoolean()) {
                     requiredEntries.add(coremod_plugin_class_name.replace('.', '/') + '.class')
                 }
@@ -338,6 +365,14 @@ jar {
 
 
 shadowJar {
+    // Keep the desktop bindings and bundle the Android bindings under their own package.
+    dependsOn unpackAndroidPhysx
+    from(androidPhysxDir.map { zipTree(it.file('classes.jar')) }) {
+        include 'physxandroid/**'
+    }
+    from(androidPhysxDir) { include 'jni/**' }
+    from compileAndroidLoader
+
     //noinspection GroovyAssignabilityCheck,GroovyAccessibility
     configurations = [project.configurations.shadow]
     archiveClassifier = "shadow"

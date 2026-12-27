@@ -41,6 +41,13 @@ repositories {
     mavenLocal() // Must be last for caching to work
 }
 
+// Keep the Android archive off the JVM classpath.
+configurations {
+    physxAndroid {
+        canBeConsumed = false
+    }
+}
+
 dependencies {
     compileOnly "com.cleanroommc:sponge-mixin:0.20.12+mixin.0.8.7"
     compileOnly "org.jetbrains:annotations:26.0.2"
@@ -172,4 +179,5 @@ dependencies {
     implementation "de.fabmax:physx-jni:2.7.1:natives-macos"
     shadow "de.fabmax:physx-jni:2.7.1:natives-macos-arm64"
     implementation "de.fabmax:physx-jni:2.7.1:natives-macos-arm64"
+    physxAndroid "de.fabmax:physx-jni-android:2.7.1@aar"
 }
