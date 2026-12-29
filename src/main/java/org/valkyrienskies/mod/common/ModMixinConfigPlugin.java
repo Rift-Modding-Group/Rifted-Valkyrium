@@ -31,6 +31,7 @@ public class ModMixinConfigPlugin implements IMixinConfigPlugin {
             case "locks" -> Loader.isModLoaded("locks");
             case "effortlessbuilding" -> Loader.isModLoaded("effortlessbuilding");
             case "malisiscore" -> Loader.isModLoaded("malisiscore");
+            case "expandedheight" -> Loader.isModLoaded("expandedheight");
             default -> true;
         };
     }

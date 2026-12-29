@@ -1,7 +1,10 @@
 package org.valkyrienskies.mod.common.compat;
 
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -33,5 +36,12 @@ public class WorldHeightCompat {
         if (section >= 0) return section;
 
         return Math.max(16, world.getHeight() >> 4) - 1 - section;
+    }
+
+    public static void updateFirstSectionMask(@NotNull PacketBuffer buffer, @NotNull Chunk chunk, boolean fullChunk) {
+        ExtendedBlockStorage first = chunk.getBlockStorageArray()[0];
+        if (first == null || (fullChunk && first.isEmpty())) {
+            buffer.setShort(0, buffer.getUnsignedShort(0) & ~1);
+        }
     }
 }

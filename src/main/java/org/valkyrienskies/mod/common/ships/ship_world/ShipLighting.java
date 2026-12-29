@@ -12,6 +12,7 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import net.minecraftforge.fml.common.Loader;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -176,13 +177,16 @@ public class ShipLighting {
 
     public static void sendChunkLighting(@NotNull Chunk chunk, @NotNull Consumer<SPacketChunkData> sendPacket) {
         int emptySectionMask = 0;
-        int sectionCount = Math.min(chunk.getBlockStorageArray().length, Integer.SIZE);
+        int sectionCount = chunk.getBlockStorageArray().length;
+        boolean expandedHeight = sectionCount > Short.SIZE && Loader.isModLoaded("expandedheight");
+        if (!expandedHeight) sectionCount = Math.min(sectionCount, Integer.SIZE);
+        int maskWidth = expandedHeight ? Short.SIZE : sectionCount;
         for (int section = 0; section < sectionCount; section++) {
             ExtendedBlockStorage storage = chunk.getBlockStorageArray()[section];
-            if (storage != null && storage.isEmpty()) emptySectionMask |= 1 << section;
+            if (storage != null && storage.isEmpty()) emptySectionMask |= 1 << (section % maskWidth);
         }
         // Replace the client's height map, then restore light stored in allocated air sections.
-        int fullChunkSectionMask = -1 >>> (Integer.SIZE - sectionCount);
+        int fullChunkSectionMask = -1 >>> (Integer.SIZE - maskWidth);
         sendPacket.accept(new SPacketChunkData(chunk, fullChunkSectionMask));
         if (emptySectionMask == fullChunkSectionMask) {
             sendPacket.accept(new SPacketChunkData(chunk, emptySectionMask & ~1));

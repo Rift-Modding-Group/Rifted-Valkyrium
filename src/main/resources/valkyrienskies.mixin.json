@@ -58,6 +58,7 @@
   ],
   "mixins": [
     "mod.riftlib.MixinRiftLibRaySegment",
+    "mod.expandedheight.MixinSPacketChunkData",
     "entity.MixinEntity",
     "tileentity.MixinTileEntityPiston",
     "entity.MixinEntityArrow",
