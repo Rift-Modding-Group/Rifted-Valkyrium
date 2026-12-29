@@ -6,6 +6,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
+import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.ship_world.IPhysObjectWorld;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.ships.ship_world.ShipLighting;
@@ -16,13 +17,13 @@ import java.util.List;
 
 public class ImplCapabilityShipWorld implements IShipWorld {
     //---old iworldvs stuff---
-    // Raytrace exclusion is call-context state, not world instance state.
     private final ThreadLocal<PhysicsObject> dontInterceptShip = ThreadLocal.withInitial(() -> null);
     private boolean shouldInterceptRayTrace = true;
 
     //---ship manager stuff---
     private IPhysObjectWorld manager = null;
-    private ShipLighting lighting = new ShipLighting();
+    private final ShipLighting lighting = new ShipLighting();
+    private final EntityDraggable entityDragger = new EntityDraggable();
 
     //-----originally from IWorldVS-----
     @Override
@@ -160,5 +161,11 @@ public class ImplCapabilityShipWorld implements IShipWorld {
     @NotNull
     public ShipLighting getLighting() {
         return this.lighting;
+    }
+
+    @Override
+    @NotNull
+    public EntityDraggable getEntityDragger() {
+        return this.entityDragger;
     }
 }

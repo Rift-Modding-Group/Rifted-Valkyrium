@@ -1,5 +1,6 @@
 package org.valkyrienskies.mod.common.ships.entity_interaction;
 
+import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
@@ -25,6 +26,7 @@ import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMoun
 import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ShipLocalEntityMovementData;
+import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.config.VSConfig;
 import org.valkyrienskies.mod.common.entity.EntityMountable;
 import org.valkyrienskies.mod.common.ships.ShipData;
@@ -35,6 +37,7 @@ import org.valkyrienskies.mod.common.util.VSMath;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,18 +47,68 @@ import java.util.UUID;
  * Includes entities on ships and entities pushed by ships.
  */
 public class EntityDraggable {
+    private final ReferenceLinkedOpenHashSet<Entity> tracked = new ReferenceLinkedOpenHashSet<>();
+    private long tick;
+
     /**
-     * Moves entities such that they move with the ship below them.
+     * Snapshot ship contacts before moving carriers. Movement can spawn or remove entities.
      */
-    public static void tickAddedVelocityForWorld(World world) {
-        try {
-            for (Entity entity : world.loadedEntityList) {
-                if (entity.isDead) continue;
-                addEntityVelocityFromShipBelow(entity);
+    public static void tickAddedVelocityForWorld(@NotNull World world) {
+        IShipWorld shipWorld = world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
+        if (shipWorld == null) return;
+        EntityDraggable dragger = shipWorld.getEntityDragger();
+        for (EntityPlayer player : world.playerEntities) {
+            if (player.isPlayerSleeping()) dragger.track(player);
+        }
+        if (dragger.tracked.isEmpty()) return;
+
+        List<Entity> candidates = new ArrayList<>(dragger.tracked);
+        for (int i = 0; i < candidates.size(); i++) {
+            Entity entity = candidates.get(i);
+            if (entity.isDead || entity.world != world) {
+                dragger.tracked.remove(entity);
+                continue;
+            }
+            if (entity.isBeingRidden()) {
+                for (Entity passenger : entity.getPassengers()) {
+                    if (dragger.tracked.add(passenger)) candidates.add(passenger);
+                }
+            }
+            // Resolve standing contact before the boat moves out from under its occupants.
+            if (entity instanceof EntityBoat boat) {
+                ShipData boatShip = getActiveShip(boat);
+                if (boatShip == null) continue;
+                AxisAlignedBB box = boat.getCollisionBoundingBox();
+                if (box == null) continue;
+                AxisAlignedBB top = new AxisAlignedBB(box.minX, box.maxY - 0.001D, box.minZ,
+                        box.maxX, box.maxY + 0.001D, box.maxZ);
+                for (Entity supported : world.getEntitiesWithinAABBExcludingEntity(boat, top)) {
+                    if (supported.isDead || !supported.onGround || supported.isRiding() || boatShip.ignoresCollisionWith(supported)) continue;
+                    if (Math.abs(supported.getEntityBoundingBox().minY - box.maxY) > 0.001D) continue;
+                    IEntityShipDraggable contact = supported.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
+                    if (contact == null) continue;
+                    if (dragger.tracked.add(supported)) candidates.add(supported);
+                    contact.setLastTouchedShip(boatShip);
+                    contact.setTicksSinceTouchedShip(0);
+                    contact.setTicksPartOfGround(0);
+                }
             }
         }
-        catch (Exception e) {
-            e.printStackTrace();
+
+        for (Entity entity : candidates) {
+            if (!dragger.tracked.contains(entity) || entity.isDead || entity.world != world) continue;
+            IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
+            if (draggable == null) {
+                dragger.tracked.remove(entity);
+                continue;
+            }
+            try {
+                addEntityVelocityFromShipBelow(entity, draggable);
+            }
+            catch (Exception e) {
+                e.printStackTrace();
+            }
+            if (!needsMovement(entity, draggable)) dragger.tracked.remove(entity);
         }
     }
 
@@ -246,10 +299,7 @@ public class EntityDraggable {
     /**
      * Adds the ship below velocity to entity.
      */
-    private static void addEntityVelocityFromShipBelow(@NotNull Entity entity) {
-        IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
-        if (draggable == null) return;
-
+    private static void addEntityVelocityFromShipBelow(@NotNull Entity entity, @NotNull IEntityShipDraggable draggable) {
         ShipData trackedShip = draggable.getLastTouchedShip();
         if (trackedShip != null && trackedShip.ignoresCollisionWith(entity)) {
             draggable.setLastTouchedShip(null);
@@ -277,14 +327,6 @@ public class EntityDraggable {
             ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
             if (movementData != null) movementData.clear();
             return;
-        }
-
-        //make sure entities on top of boats (NOT RIDING JUST ON TOP OF AND COLLIDING) that r on top of ships get dragged along too
-        ShipData boatShip = getShipFromBoatBelow(entity);
-        if (boatShip != null) {
-            draggable.setLastTouchedShip(boatShip);
-            draggable.setTicksSinceTouchedShip(0);
-            draggable.setTicksPartOfGround(0);
         }
 
         //now drag the entity along ship
@@ -1002,5 +1044,32 @@ public class EntityDraggable {
             if (entityCollisionBox != null) collisionBoxes.removeIf(entityCollisionBox::equals);
         }
         return collisionBoxes;
+    }
+
+    public void advanceTick() {
+        this.tick++;
+    }
+
+    public long getTick() {
+        return this.tick;
+    }
+
+    public void track(@NotNull Entity entity) {
+        this.tracked.add(entity);
+    }
+
+    public void untrack(@NotNull Entity entity) {
+        this.tracked.remove(entity);
+    }
+
+    public static boolean needsMovement(@NotNull Entity entity, @NotNull IEntityShipDraggable draggable) {
+        ShipLocalEntityMovementData movement = draggable.getShipLocalMovementData();
+        if (draggable.getLastTouchedShip() != null || draggable.getPendingShipId() != null
+                || movement != null && movement.isActive() || entity instanceof EntityMountable
+                || draggable.getAddedLinearVelocity().lengthSquared() > 0D || draggable.getAddedYawVelocity() != 0D) {
+            return true;
+        }
+        IShipAnchoredMount mount = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
+        return mount != null && mount.isAnchoredToShip();
     }
 }

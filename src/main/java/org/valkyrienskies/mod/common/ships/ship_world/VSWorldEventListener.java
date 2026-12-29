@@ -17,6 +17,8 @@ import org.valkyrienskies.mod.client.render.ShipDynamicLighting;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
+import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ImplCapabilityEntityShipDraggable;
 import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
@@ -127,6 +129,14 @@ public class VSWorldEventListener implements IWorldEventListener {
         IShipAnchoredMount mount = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
         if (mount != null) mount.tryAnchorMount(entity);
 
+        IShipWorld shipWorld = world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
+        IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
+        if (shipWorld != null && draggable != null) {
+            EntityDraggable dragger = shipWorld.getEntityDragger();
+            if (draggable instanceof ImplCapabilityEntityShipDraggable impl) impl.bind(entity, dragger);
+            if (EntityDraggable.needsMovement(entity, draggable)) dragger.track(entity);
+        }
+
         Optional<PhysicsObject> physicsObject = ValkyrienUtils.getPhysoManagingBlock(world, posAt);
         if (!this.worldObj.isRemote && physicsObject.isPresent() && !(entity instanceof EntityFallingBlock)) {
             PhysicsObject spawningShip = physicsObject.get();
@@ -148,6 +158,11 @@ public class VSWorldEventListener implements IWorldEventListener {
 
     @Override
     public void onEntityRemoved(Entity entityIn) {
+        IShipWorld capability = this.worldObj.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
+        if (capability != null) capability.getEntityDragger().untrack(entityIn);
+        if (entityIn.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null) instanceof ImplCapabilityEntityShipDraggable draggable) {
+            draggable.bind(null, null);
+        }
         if (this.worldObj.isRemote || !entityIn.isDead || entityIn.dimension != this.worldObj.provider.getDimension()) return;
         if (entityIn instanceof EntityPlayer player && player.getHealth() > 0f) return;
 

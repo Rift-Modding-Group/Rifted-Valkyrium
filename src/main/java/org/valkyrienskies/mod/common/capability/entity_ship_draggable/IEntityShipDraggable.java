@@ -68,6 +68,4 @@ public interface IEntityShipDraggable {
     boolean getInAirPocket();
 
     void setTicksAirPocket(int ticksInAirPocket);
-
-    void decrementTicksAirPocket();
 }

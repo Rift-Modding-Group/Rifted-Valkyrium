@@ -1,10 +1,12 @@
 package org.valkyrienskies.mod.common.capability.entity_ship_draggable;
 
+import net.minecraft.entity.Entity;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.jspecify.annotations.Nullable;
 import org.valkyrienskies.mod.common.ships.ShipData;
+import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 
 import java.util.UUID;
 
@@ -21,7 +23,11 @@ public class ImplCapabilityEntityShipDraggable implements IEntityShipDraggable {
     @Nullable
     private Vector3dc pendingShipLocalPosition;
     private boolean pendingShipTeleport;
-    private int ticksInAirPocket;
+    private long airPocketExpires;
+    @Nullable
+    private Entity owner;
+    @Nullable
+    private EntityDraggable dragger;
     @Nullable
     private ShipLocalEntityMovementData shipLocalMovementData;
     @Nullable
@@ -37,6 +43,7 @@ public class ImplCapabilityEntityShipDraggable implements IEntityShipDraggable {
     @Override
     public void setLastTouchedShip(@Nullable ShipData lastTouchedShip) {
         this.lastTouchedShip = lastTouchedShip;
+        if (lastTouchedShip != null) scheduleMovement();
     }
 
     @Override
@@ -98,6 +105,7 @@ public class ImplCapabilityEntityShipDraggable implements IEntityShipDraggable {
         this.pendingShipId = shipId;
         this.pendingShipLocalPosition = localPosition == null ? null : new Vector3d(localPosition);
         this.pendingShipTeleport = isTeleport;
+        if (shipId != null) scheduleMovement();
     }
 
     @Override
@@ -122,6 +130,7 @@ public class ImplCapabilityEntityShipDraggable implements IEntityShipDraggable {
     @Override
     @NotNull
     public ShipLocalEntityMovementData getOrCreateShipLocalMovementData() {
+        scheduleMovement();
         if (this.shipLocalMovementData == null) {
             this.shipLocalMovementData = new ShipLocalEntityMovementData();
         }
@@ -142,16 +151,22 @@ public class ImplCapabilityEntityShipDraggable implements IEntityShipDraggable {
     //---other stuff---
     @Override
     public boolean getInAirPocket() {
-        return this.ticksInAirPocket > 0;
+        return this.airPocketExpires > (this.dragger == null ? 0L : this.dragger.getTick());
     }
 
     @Override
     public void setTicksAirPocket(int ticksInAirPocket) {
-        this.ticksInAirPocket = ticksInAirPocket;
+        long now = this.dragger == null ? 0L : this.dragger.getTick();
+        this.airPocketExpires = now + ticksInAirPocket;
     }
 
-    @Override
-    public void decrementTicksAirPocket() {
-        this.ticksInAirPocket--;
+    public void bind(@Nullable Entity owner, @Nullable EntityDraggable dragger) {
+        this.owner = owner;
+        this.dragger = dragger;
+        this.airPocketExpires = 0;
+    }
+
+    private void scheduleMovement() {
+        if (this.dragger != null && this.owner != null) this.dragger.track(this.owner);
     }
 }

@@ -443,6 +443,8 @@ public abstract class MixinEntity {
         Optional<PhysicsObject> mountedShip = ValkyrienUtils.getPhysoManagingBlock(thisEntity.world, mount.getLocalAnchorBlock());
         if (mountedShip.isEmpty()) return;
 
+        IShipWorld shipWorld = thisEntity.world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
+        if (shipWorld != null) shipWorld.getEntityDragger().track(thisEntity);
         Vec3d globalMountPos = mountedShip.get().transformVector(mount.getLocalMountPos(), TransformType.SUBSPACE_TO_GLOBAL);
         thisEntity.setPosition(globalMountPos.x, globalMountPos.y, globalMountPos.z);
 

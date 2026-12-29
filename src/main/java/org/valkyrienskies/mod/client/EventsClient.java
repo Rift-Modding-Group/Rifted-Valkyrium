@@ -6,7 +6,6 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.MovementInput;
@@ -40,7 +39,6 @@ import org.valkyrienskies.mod.common.item.ItemShipAssemblerStick;
 import org.valkyrienskies.mod.client.compat.ShipMinimapRenderer;
 import org.valkyrienskies.mod.client.render.GibsModelRegistry;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
-import org.valkyrienskies.mod.common.capability.entity_ship_draggable.IEntityShipDraggable;
 import org.valkyrienskies.mod.common.capability.ship_pilot.IShipPilot;
 import org.valkyrienskies.mod.common.capability.ship_world.IShipWorld;
 import org.valkyrienskies.mod.common.ships.QueryableShipData;
@@ -80,12 +78,7 @@ public class EventsClient {
                 wrapper.getShipTransformationManager().updateRenderTransform(1.0);
             }
 
-            // Reset the air pocket status of all entities
-            for (final Entity entity : world.loadedEntityList) {
-                IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
-                if (draggable == null) continue;
-                draggable.decrementTicksAirPocket();
-            }
+            if (!Minecraft.getMinecraft().isGamePaused()) shipWorld.getEntityDragger().advanceTick();
         }
         else if (event.phase == Phase.END) {
             if (!Minecraft.getMinecraft().isGamePaused()) {

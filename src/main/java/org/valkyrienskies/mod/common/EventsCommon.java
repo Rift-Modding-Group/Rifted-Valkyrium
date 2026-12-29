@@ -357,27 +357,17 @@ public class EventsCommon {
             throw new IllegalStateException("This event should never get called client side");
         }
         World world = event.world;
-        IPhysObjectWorld physObjectWorld = ValkyrienUtils.getPhysObjWorld(world);
-        if (physObjectWorld == null) {
+        IShipWorld shipWorld = world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
+        if (shipWorld == null || shipWorld.getManager() == null) {
             throw new IllegalStateException("Could not get ship manager from world!");
         }
         switch (event.phase) {
-            case START:
-                // Reset the air pocket status of all entities
-                for (final Entity entity : world.loadedEntityList) {
-                    IEntityShipDraggable draggable = entity.getCapability(VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE, null);
-                    if (draggable == null) continue;
-                    draggable.decrementTicksAirPocket();
-                }
-                break;
-            case END:
-                physObjectWorld.tick();
+            case START -> shipWorld.getEntityDragger().advanceTick();
+            case END -> {
+                shipWorld.getManager().tick();
                 EntityDraggable.tickAddedVelocityForWorld(world);
-                IShipWorld shipWorld = world.getCapability(VSCapabilityRegistry.VS_SHIP_WORLD, null);
-                if (shipWorld != null) {
-                    shipWorld.getLighting().process(pos -> world.checkLightFor(EnumSkyBlock.SKY, pos), System::nanoTime);
-                }
-                break;
+                shipWorld.getLighting().process(pos -> world.checkLightFor(EnumSkyBlock.SKY, pos), System::nanoTime);
+            }
         }
     }
 
