@@ -124,7 +124,7 @@ public class VSWorldEventListener implements IWorldEventListener {
         World world = this.worldObj;
         BlockPos posAt = new BlockPos(entity);
 
-        IShipAnchoredMount mount = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+        IShipAnchoredMount mount = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
         if (mount != null) mount.tryAnchorMount(entity);
 
         Optional<PhysicsObject> physicsObject = ValkyrienUtils.getPhysoManagingBlock(world, posAt);
@@ -132,7 +132,7 @@ public class VSWorldEventListener implements IWorldEventListener {
             PhysicsObject spawningShip = physicsObject.get();
             BlockPos rawPosBeforeTransform = new BlockPos(entity.posX, entity.posY, entity.posZ);
             world.getChunk(rawPosBeforeTransform.getX() >> 4, rawPosBeforeTransform.getZ() >> 4).removeEntity(entity);
-            if (mount != null && mount.isAnchoredToShip() && ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())) {
+            if (mount != null && mount.isAnchoredToShip()) {
                 Vec3d position = spawningShip.transformVector(mount.getLocalMountPos(), TransformType.SUBSPACE_TO_GLOBAL);
                 entity.setPosition(position.x, position.y, position.z);
             }

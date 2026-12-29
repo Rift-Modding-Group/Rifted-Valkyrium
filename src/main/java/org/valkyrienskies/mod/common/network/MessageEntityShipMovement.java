@@ -121,9 +121,8 @@ public class MessageEntityShipMovement implements IMessage {
         this.serverPosZ = serverPosZ;
 
         ShipTransform shipTransform = shipData.getShipTransform();
-        IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        boolean alignedEntity = ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())
-                && anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity));
+        IShipAnchoredMount anchor = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
+        boolean alignedEntity = anchor != null && (anchor.isAnchoredToShip() || anchor.tryAnchorMount(entity));
         if (alignedEntity) this.componentMask |= ALIGNED;
         if (this.hasComponent(POSITION)) {
             Vector3d localPosition = new Vector3d(entity.posX, entity.posY, entity.posZ);
@@ -317,8 +316,8 @@ public class MessageEntityShipMovement implements IMessage {
                     if (draggable == null) return;
 
                     ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
+                    IShipAnchoredMount anchor = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
                     if (message.componentMask == 0) {
-                        IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
                         ShipData previousShip = draggable.getLastTouchedShip();
                         if (anchor != null && anchor.isAnchoredToShip() && previousShip != null) {
                             ImplCapabilityShipAnchoredMount.detachEntity(entity, anchor, previousShip.getShipTransform());
@@ -338,13 +337,13 @@ public class MessageEntityShipMovement implements IMessage {
                             ? indexedShip.map(ShipData::getShipTransform).orElse(null)
                             : physicsObject.getShipTransformationManager().getCurrentTickTransform();
 
-                    IShipAnchoredMount previousAnchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-                    if (!message.hasComponent(ALIGNED) && previousAnchor != null && previousAnchor.isAnchoredToShip() && shipTransform != null) {
-                        ImplCapabilityShipAnchoredMount.detachEntity(entity, previousAnchor, shipTransform);
-                    }
-                    if (!entity.isRiding() && message.hasComponent(ALIGNED)) {
-                        IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-                        if (anchor != null) {
+                    if (anchor != null) {
+                        if (!message.hasComponent(ALIGNED)) {
+                            if (anchor.isAnchoredToShip() && shipTransform != null) {
+                                ImplCapabilityShipAnchoredMount.detachEntity(entity, anchor, shipTransform);
+                            }
+                        }
+                        else if (!entity.isRiding()) {
                             boolean allowsMovement = ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass());
                             if (message.hasComponent(POSITION)) {
                                 if (allowsMovement && shipTransform != null) {

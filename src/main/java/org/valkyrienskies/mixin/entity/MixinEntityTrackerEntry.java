@@ -24,8 +24,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
-import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.capability.entity_ship_draggable.ShipLocalEntityMovementData;
 import org.valkyrienskies.mod.common.network.MessageEntityShipMovement;
 import org.valkyrienskies.mod.common.ships.ShipData;
@@ -210,14 +210,14 @@ public class MixinEntityTrackerEntry {
 
     @Inject(method = "isVisibleTo", at = @At("HEAD"), cancellable = true)
     private void keepShipAnchoredMountVisibleToPassenger(EntityPlayerMP player, CallbackInfoReturnable<Boolean> callbackInfo) {
-        IShipAnchoredMount anchoredMount = this.trackedEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+        IShipAnchoredMount anchoredMount = ImplCapabilityShipAnchoredMount.getAlignedMount(this.trackedEntity);
+        if (anchoredMount == null) return;
         ResourceLocation entityId = EntityList.getKey(this.trackedEntity);
         boolean removesEmptySeat = entityId != null
                 && ("rustic".equals(entityId.getNamespace()) && "chair".equals(entityId.getPath())
                 || "quark".equals(entityId.getNamespace()) && "seat".equals(entityId.getPath()));
         if (removesEmptySeat && this.trackedEntity.getPassengers().isEmpty()
-            && anchoredMount != null && (anchoredMount.isAnchoredToShip()
-            || anchoredMount.tryAnchorMount(this.trackedEntity))
+                && (anchoredMount.isAnchoredToShip() || anchoredMount.tryAnchorMount(this.trackedEntity))
         ) {
             // Spawn self-removing seats after startRiding has populated their passenger list.
             callbackInfo.setReturnValue(false);
@@ -239,7 +239,7 @@ public class MixinEntityTrackerEntry {
     private boolean isShipAnchoredPassenger(EntityPlayerMP player) {
         if (!this.trackedEntity.isPassenger(player)) return false;
 
-        IShipAnchoredMount anchoredMount = this.trackedEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+        IShipAnchoredMount anchoredMount = ImplCapabilityShipAnchoredMount.getAlignedMount(this.trackedEntity);
         return anchoredMount != null && (anchoredMount.isAnchoredToShip() || anchoredMount.tryAnchorMount(this.trackedEntity));
     }
 }

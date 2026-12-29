@@ -329,9 +329,8 @@ public class EntityDraggable {
             }
         }
 
-        IShipAnchoredMount anchoredMount = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        boolean wasAnchored = anchoredMount != null && anchoredMount.isAnchoredToShip();
-        boolean anchoredToShip = anchoredMount != null && (wasAnchored || anchoredMount.tryAnchorMount(entity));
+        IShipAnchoredMount anchoredMount = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
+        boolean anchoredToShip = anchoredMount != null && (anchoredMount.isAnchoredToShip() || anchoredMount.tryAnchorMount(entity));
         ShipLocalEntityMovementData shipLocalMovementData = draggable.getShipLocalMovementData();
         // Fixed seats retain ship-local facing; their riders' camera and look transforms supply ship rotation.
         if (anchoredToShip && shipLocalMovementData != null && shipLocalMovementData.isActive()) {

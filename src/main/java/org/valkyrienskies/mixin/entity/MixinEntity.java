@@ -436,7 +436,7 @@ public abstract class MixinEntity {
     private void preUpdateShipAnchoredMount(CallbackInfo callbackInfo) {
         Entity thisEntity = (Entity) ((Object) this);
 
-        IShipAnchoredMount mount = thisEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+        IShipAnchoredMount mount = ImplCapabilityShipAnchoredMount.getAlignedMount(thisEntity);
         if (mount == null || mount.isTickingInShipSpace()) return;
         if (!mount.isAnchoredToShip() && !mount.tryAnchorMount(thisEntity)) return;
 
@@ -449,8 +449,7 @@ public abstract class MixinEntity {
         for (Entity passenger : thisEntity.getPassengers()) {
             EntityShipMountData passengerMount = ValkyrienUtils.getAnchoredMountShipAndPos(passenger);
             if (passengerMount.isMounted()) {
-                Vec3d position = passengerMount.mountedShip().transformVector(
-                        passengerMount.mountPos(), TransformType.SUBSPACE_TO_GLOBAL);
+                Vec3d position = passengerMount.mountedShip().transformVector(passengerMount.mountPos(), TransformType.SUBSPACE_TO_GLOBAL);
                 passenger.setPosition(position.x, position.y, position.z);
             }
         }
@@ -505,8 +504,8 @@ public abstract class MixinEntity {
 
         NBTTagCompound shipPosition = new NBTTagCompound();
         shipPosition.setUniqueId("Ship", shipId);
-        IShipAnchoredMount anchor = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        if (anchor != null && anchor.isAnchoredToShip() && ImplCapabilityShipAnchoredMount.isAlignedEntity(entity.getClass())) {
+        IShipAnchoredMount anchor = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
+        if (anchor != null && anchor.isAnchoredToShip()) {
             Vec3d anchorPosition = anchor.getLocalMountPos();
             localPosition.set(anchorPosition.x, anchorPosition.y, anchorPosition.z);
             shipPosition.setLong("Anchor", anchor.getLocalAnchorBlock().toLong());

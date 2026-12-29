@@ -123,7 +123,7 @@ public abstract class MixinEntityRenderer {
             Vector3dc previousPosition = new Vector3d(entity.lastTickPosX, entity.lastTickPosY, entity.lastTickPosZ);
             Vector3d renderPosition;
             ShipLocalEntityMovementData movementData = draggable.getShipLocalMovementData();
-            IShipAnchoredMount anchoredMount = entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            IShipAnchoredMount anchoredMount = ImplCapabilityShipAnchoredMount.getAlignedMount(entity);
             if (movementData != null && anchoredMount != null
                     && !ImplCapabilityShipAnchoredMount.allowsCollisionsAndGravity(entity.getClass())
                     && (anchoredMount.isAnchoredToShip() || anchoredMount.tryAnchorMount(entity))) {

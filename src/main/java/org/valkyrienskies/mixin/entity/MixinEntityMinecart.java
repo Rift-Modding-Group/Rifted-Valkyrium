@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
 import org.valkyrienskies.mod.common.capability.anchored_mount.IShipAnchoredMount;
+import org.valkyrienskies.mod.common.capability.anchored_mount.ImplCapabilityShipAnchoredMount;
 import org.valkyrienskies.mod.common.ships.entity_interaction.EntityDraggable;
 import org.valkyrienskies.mod.common.ships.ship_transform.ShipTransform;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
@@ -45,7 +45,7 @@ public class MixinEntityMinecart {
         this.valkyrienskies$railShip = null;
         this.valkyrienskies$inShipCoordinates = false;
         this.valkyrienskies$followedShipRail = false;
-        IShipAnchoredMount anchor = minecart.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+        IShipAnchoredMount anchor = ImplCapabilityShipAnchoredMount.getAlignedMount(minecart);
         if (anchor != null && anchor.isTickingInShipSpace()) return;
         PhysicsObject railShip = this.valkyrienskies$findRailShip(minecart);
         if (railShip == null) return;

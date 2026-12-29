@@ -181,7 +181,7 @@ public class MixinEntityLivingBase {
         EntityLivingBase thisEntity = (EntityLivingBase) (Object) this;
         if (thisEntity.world.isRemote || mountedEntity == null) return;
 
-        IShipAnchoredMount anchoredMount = mountedEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+        IShipAnchoredMount anchoredMount = ImplCapabilityShipAnchoredMount.getAlignedMount(mountedEntity);
         if (anchoredMount == null || (!anchoredMount.isAnchoredToShip() && !anchoredMount.tryAnchorMount(mountedEntity))) return;
 
         BlockPos localAnchorBlock = anchoredMount.getLocalAnchorBlock();

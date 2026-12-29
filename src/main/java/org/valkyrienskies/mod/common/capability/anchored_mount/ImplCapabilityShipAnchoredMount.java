@@ -21,32 +21,28 @@ import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import org.valkyrienskies.mod.common.util.multithreaded.CalledFromWrongThreadException;
 import valkyrienwarfare.api.TransformType;
 
-import java.util.Optional;
-import java.util.Objects;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Objects;
+import java.util.Optional;
 
 public class ImplCapabilityShipAnchoredMount implements IShipAnchoredMount {
-    private static final Map<Class<? extends Entity>, Boolean> alignedEntityClasses = new ConcurrentHashMap<>();
+    private static volatile AlignmentRegistry alignment = new AlignmentRegistry(Map.of());
 
     //-----static helpers for dealing with aligned entities-----
-    public static void registerAlignedEntity(@NotNull Class<? extends Entity> entityClass, boolean allowCollisionsAndGravity) {
-        alignedEntityClasses.put(Objects.requireNonNull(entityClass, "entityClass"), allowCollisionsAndGravity);
+    public static synchronized void registerAlignedEntity(@NotNull Class<? extends Entity> entityClass, boolean allowCollisionsAndGravity) {
+        // Publish a fresh registry so previously resolved subclasses inherit registration changes.
+        Map<Class<? extends Entity>, Boolean> registrations = new HashMap<>(alignment.registrations);
+        registrations.put(Objects.requireNonNull(entityClass, "entityClass"), allowCollisionsAndGravity);
+        alignment = new AlignmentRegistry(Map.copyOf(registrations));
     }
 
     public static boolean allowsCollisionsAndGravity(@NotNull Class<? extends Entity> entityClass) {
-        for (Class<?> current = entityClass; current != null; current = current.getSuperclass()) {
-            Boolean allowCollisionsAndGravity = alignedEntityClasses.get(current);
-            if (allowCollisionsAndGravity != null) return allowCollisionsAndGravity;
-        }
-        return false;
+        return Boolean.TRUE.equals(alignment.get(entityClass));
     }
 
     public static boolean isAlignedEntity(@NotNull Class<? extends Entity> entityClass) {
-        for (Class<?> current = entityClass; current != null; current = current.getSuperclass()) {
-            if (alignedEntityClasses.containsKey(current)) return true;
-        }
-        return false;
+        return alignment.get(entityClass) != null;
     }
 
     /**
@@ -135,9 +131,10 @@ public class ImplCapabilityShipAnchoredMount implements IShipAnchoredMount {
             @Nullable AxisAlignedBB box, @Nullable Entity movingEntity, @NotNull Entity collisionEntity
     ) {
         if (box == null || movingEntity == null) return box;
-        IShipAnchoredMount anchor = movingEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        IShipAnchoredMount otherAnchor = collisionEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
-        if (anchor == null || !anchor.isTickingInShipSpace() || otherAnchor != null && otherAnchor.isTickingInShipSpace()) return box;
+        IShipAnchoredMount anchor = getAlignedMount(movingEntity);
+        if (anchor == null || !anchor.isTickingInShipSpace()) return box;
+        IShipAnchoredMount otherAnchor = getAlignedMount(collisionEntity);
+        if (otherAnchor != null && otherAnchor.isTickingInShipSpace()) return box;
         PhysicsObject ship = ValkyrienUtils.getPhysoManagingBlock(movingEntity.world, anchor.getLocalAnchorBlock()).orElse(null);
         if (ship == null) return box;
         if (otherAnchor != null && otherAnchor.isAnchoredToShip()) {
@@ -241,8 +238,8 @@ public class ImplCapabilityShipAnchoredMount implements IShipAnchoredMount {
         if (entity instanceof EntityMountable || entity.isRiding()) return false;
         if (this.anchoredToShip) return true;
 
-        boolean alignedEntity = isAlignedEntity(entity.getClass());
-        if (!alignedEntity) return false;
+        Boolean allowCollisionsAndGravity = alignment.get(entity.getClass());
+        if (allowCollisionsAndGravity == null) return false;
 
         try {
             Vec3d rawEntityPos = new Vec3d(entity.posX, entity.posY, entity.posZ);
@@ -260,7 +257,7 @@ public class ImplCapabilityShipAnchoredMount implements IShipAnchoredMount {
             if (carryingShip == null) return false;
 
             Vec3d localPosition = carryingShip.getShipTransform().transform(rawEntityPos, TransformType.GLOBAL_TO_SUBSPACE);
-            if (allowsCollisionsAndGravity(entity.getClass())) {
+            if (allowCollisionsAndGravity) {
                 AxisAlignedBB localBounds = entity.getEntityBoundingBox().offset(
                         localPosition.x - entity.posX, localPosition.y - entity.posY, localPosition.z - entity.posZ);
                 if (!intersectsShipBounds(carryingShip, localBounds)) return false;
@@ -301,5 +298,30 @@ public class ImplCapabilityShipAnchoredMount implements IShipAnchoredMount {
     public void clearAnchorMountData() {
         this.anchoredToShip = false;
         this.tickingInShipSpace = false;
+    }
+
+    @Nullable
+    public static IShipAnchoredMount getAlignedMount(@Nullable Entity entity) {
+        if (entity == null || !isAlignedEntity(entity.getClass())) return null;
+        return entity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+    }
+
+    // Each class inherits its nearest registration. False denotes a fixed seat, null an unregistered class.
+    private static class AlignmentRegistry extends ClassValue<Boolean> {
+        private final Map<Class<? extends Entity>, Boolean> registrations;
+
+        private AlignmentRegistry(@NotNull Map<Class<? extends Entity>, Boolean> registrations) {
+            this.registrations = registrations;
+        }
+
+        @Override
+        @Nullable
+        protected Boolean computeValue(@NotNull Class<?> type) {
+            for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+                Boolean registered = registrations.get(current);
+                if (registered != null) return registered;
+            }
+            return null;
+        }
     }
 }

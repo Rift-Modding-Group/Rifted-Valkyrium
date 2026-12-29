@@ -304,7 +304,7 @@ public abstract class MixinWorld {
                 .getCurrentTickTransform(),
                 TransformType.SUBSPACE_TO_GLOBAL);
             boundingBox = poly.getEnclosedAABB();
-            IShipAnchoredMount anchor = entityIn == null ? null : entityIn.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            IShipAnchoredMount anchor = ImplCapabilityShipAnchoredMount.getAlignedMount(entityIn);
             if (anchor == null || !anchor.isTickingInShipSpace()) boundingBox = boundingBox.shrink(.3D);
 
             if (isBoundingBoxTooLarge(boundingBox)) {
@@ -472,7 +472,7 @@ public abstract class MixinWorld {
     ) {
         AxisAlignedBB collisionBox = original.call(collisionEntity);
         if (collisionBox != null && movingEntity != null) {
-            IShipAnchoredMount anchor = movingEntity.getCapability(VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT, null);
+            IShipAnchoredMount anchor = ImplCapabilityShipAnchoredMount.getAlignedMount(movingEntity);
             if (anchor != null && anchor.isTickingInShipSpace()) {
                 return ImplCapabilityShipAnchoredMount.getCollisionBoxInShipSpace(collisionBox, movingEntity, collisionEntity);
             }
