@@ -242,6 +242,7 @@ public class PhysXShipBody extends AbstractPhysXCollisionObject<PhysXShipBody.Id
             calculations.getLinearVelocity().zero();
             calculations.getAngularVelocity().zero();
         }
+        this.identifier.hullInLiquid = false;
         if (this.kinematic) {
             if (attachmentTransform != null) {
                 calculations.getLinearVelocity().set(this.ship.getPhysicsData().getLinearVelocity());
@@ -286,7 +287,6 @@ public class PhysXShipBody extends AbstractPhysXCollisionObject<PhysXShipBody.Id
             double lateralVelocityRetention = Math.pow(WATER_LATERAL_VELOCITY_RETENTION_PER_SECOND, timeStep);
             double yawVelocityRetention = Math.pow(WATER_YAW_VELOCITY_RETENTION_PER_SECOND, timeStep);
             boolean lateralVelocityDamped = false;
-            boolean yawVelocityDamped = false;
 
             Vector3d tempTorque = new Vector3d();
             double translationYawTorque = 0D;
@@ -311,11 +311,11 @@ public class PhysXShipBody extends AbstractPhysXCollisionObject<PhysXShipBody.Id
 
                 double submergedFraction = this.getSubmergedFraction(hostWorld, mutablePos, centerWorld);
                 if (submergedFraction > 0D) {
-                    if (!yawVelocityDamped) {
+                    if (!this.identifier.hullInLiquid) {
                         Vector3d angularVelocity = calculations.getAngularVelocity();
                         angularVelocity.y *= yawVelocityRetention;
                         if (Math.abs(angularVelocity.y) < WATER_YAW_STOP_THRESHOLD) angularVelocity.y = 0D;
-                        yawVelocityDamped = true;
+                        this.identifier.hullInLiquid = true;
                     }
                     if (!lateralVelocityDamped && longitudinalDirection.lengthSquared() > PhysicsCalculations.EPSILON) {
                         Vector3d linearVelocity = calculations.getLinearVelocity();
@@ -837,6 +837,8 @@ public class PhysXShipBody extends AbstractPhysXCollisionObject<PhysXShipBody.Id
     public static final class Identifier extends AbstractPhysXCollisionObject.Identifier {
         @NotNull
         public final UUID shipUuid;
+        // The actor carries the hull's immersion at the start of this simulation step.
+        protected boolean hullInLiquid;
 
         public Identifier(@NotNull PhysicsObject ship) {
             this.shipUuid = ship.getUuid();

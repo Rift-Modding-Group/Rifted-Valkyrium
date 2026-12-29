@@ -37,6 +37,11 @@ public class PhysXCollisionHandler {
     public void accept(@NotNull WorldServer world, @NotNull PhysXWorldBackend.CollisionEvent event) {
         BlockSection.BlockData block = event.breakableBlock();
         BlockSection.BlockData liquidBlock = event.liquidBlock();
+        // Capture the pre-step hull state before the world thread processes the contact.
+        boolean waterContact = liquidBlock != null && liquidBlock.state().getMaterial() == Material.WATER;
+        boolean waterEntry = waterContact && !event.ship().hullInLiquid;
+        if (waterContact && !waterEntry && block == null) return;
+
         BlockPos contactPos;
         if (block != null) contactPos = block.pos();
         else if (liquidBlock != null) contactPos = liquidBlock.pos();
@@ -54,7 +59,7 @@ public class PhysXCollisionHandler {
             if (ship == null) return;
 
             //splash effects
-            if (liquidBlock != null && liquidBlock.state().getMaterial() == Material.WATER) {
+            if (waterEntry) {
                 long currentTick = world.getTotalWorldTime();
                 Long previousTick = this.lastSplashTicks.get(event.ship().shipUuid);
                 if (previousTick == null || currentTick - previousTick >= WATER_SPLASH_COOLDOWN_TICKS) {
