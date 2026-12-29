@@ -9,16 +9,20 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -43,6 +47,7 @@ import org.valkyrienskies.mod.common.util.ValkyrienNBTUtils;
 import org.valkyrienskies.mod.common.util.ValkyrienUtils;
 import valkyrienwarfare.api.TransformType;
 
+import javax.annotation.Nullable;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,6 +71,13 @@ public abstract class MixinEntity {
     public double posZ;
 
     private Vector3d searchVector = null;
+
+    @Unique
+    private CapabilityDispatcher vs$shipDispatcher;
+    @Unique
+    private IEntityShipDraggable vs$draggable;
+    @Unique
+    private IShipAnchoredMount vs$anchoredMount;
 
     /**
      * Runs only after a successful dismount, including dismounts initiated by other mods.
@@ -534,5 +546,34 @@ public abstract class MixinEntity {
                 new Vector3d(shipPosition.getDouble("X"), shipPosition.getDouble("Y"), shipPosition.getDouble("Z")),
                 false
         );
+    }
+
+    @WrapOperation(
+            method = "getCapability",
+            at = @At(value = "INVOKE", target = "Lnet/minecraftforge/common/capabilities/CapabilityDispatcher;getCapability(Lnet/minecraftforge/common/capabilities/Capability;Lnet/minecraft/util/EnumFacing;)Ljava/lang/Object;"),
+            remap = false,
+            require = 0
+    )
+    @Nullable
+    private Object reuseShipCapability(
+            CapabilityDispatcher dispatcher, Capability<?> capability,
+            @Nullable EnumFacing facing, Operation<Object> original
+    ) {
+        if (facing != null || capability == null || (capability != VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE
+                && capability != VSCapabilityRegistry.VS_SHIP_ANCHORED_MOUNT)) {
+            return original.call(dispatcher, capability, facing);
+        }
+
+        if (this.vs$shipDispatcher != dispatcher) {
+            this.vs$draggable = null;
+            this.vs$anchoredMount = null;
+            this.vs$shipDispatcher = dispatcher;
+        }
+        if (capability == VSCapabilityRegistry.VS_ENTITY_SHIP_DRAGGABLE) {
+            if (this.vs$draggable == null) this.vs$draggable = (IEntityShipDraggable) original.call(dispatcher, capability, null);
+            return this.vs$draggable;
+        }
+        if (this.vs$anchoredMount == null) this.vs$anchoredMount = (IShipAnchoredMount) original.call(dispatcher, capability, null);
+        return this.vs$anchoredMount;
     }
 }

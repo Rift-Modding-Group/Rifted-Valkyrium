@@ -14,6 +14,8 @@ import net.minecraft.util.math.*;
 import net.minecraft.world.IWorldEventListener;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.CapabilityDispatcher;
 import org.joml.Vector3d;
 import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.*;
@@ -63,6 +65,11 @@ public abstract class MixinWorld {
 
     @Shadow
     protected List<IWorldEventListener> eventListeners;
+
+    @Unique
+    private CapabilityDispatcher vs$shipDispatcher;
+    @Unique
+    private IShipWorld vs$shipWorld;
 
     //-----legacy stuff starts here-----
     /**
@@ -483,4 +490,26 @@ public abstract class MixinWorld {
         return ImplCapabilityShipAnchoredMount.getCollisionBoxInShipSpace(original.call(movingEntity, collisionEntity), movingEntity, collisionEntity);
     }
 
+    // Transient ship providers keep one instance for the lifetime of their dispatcher.
+    @WrapOperation(
+            method = "getCapability",
+            at = @At(value = "INVOKE", target = "Lnet/minecraftforge/common/capabilities/CapabilityDispatcher;getCapability(Lnet/minecraftforge/common/capabilities/Capability;Lnet/minecraft/util/EnumFacing;)Ljava/lang/Object;"),
+            remap = false,
+            require = 0
+    )
+    @Nullable
+    private Object reuseShipCapability(
+            CapabilityDispatcher dispatcher, Capability<?> capability,
+            @Nullable EnumFacing facing, Operation<Object> original
+    ) {
+        if (facing != null || capability == null || capability != VSCapabilityRegistry.VS_SHIP_WORLD) {
+            return original.call(dispatcher, capability, facing);
+        }
+
+        if (vs$shipDispatcher != dispatcher || vs$shipWorld == null) {
+            vs$shipWorld = (IShipWorld) original.call(dispatcher, capability, null);
+            vs$shipDispatcher = dispatcher;
+        }
+        return vs$shipWorld;
+    }
 }
