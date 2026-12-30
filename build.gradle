@@ -12,6 +12,8 @@ import org.jetbrains.gradle.ext.Gradle
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.commons.ClassRemapper
 import org.objectweb.asm.commons.Remapper
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.jar.JarFile
 
 ext {
@@ -152,11 +154,72 @@ apply from: 'gradle/scripts/legacy.gradle'
 
 //for the android masterrace
 def androidPhysxDir = layout.buildDirectory.dir('physxAndroid')
+def androidPhysxAbi = 'jni/arm64-v8a'
+def androidPhysxPath = "${androidPhysxAbi}/libPhysXJniBindings_64.so".toString()
 def unpackAndroidPhysx = tasks.register('unpackAndroidPhysx', Sync) {
     from({ zipTree(configurations.physxAndroid.singleFile) }) {
-        include 'classes.jar', 'jni/arm64-v8a/libPhysXJniBindings_64.so'
+        include 'classes.jar', androidPhysxPath
     }
     into androidPhysxDir
+}
+
+//attempt to debloat the android libraries
+//apparently the physx libraries has tons of unneeded debug info for some reason
+def stripAndroidPhysx = tasks.register('stripAndroidPhysx') {
+    dependsOn unpackAndroidPhysx
+    inputs.file(androidPhysxDir.map { it.file(androidPhysxPath) })
+    outputs.file(layout.buildDirectory.file("strippedAndroidPhysx/${androidPhysxPath}"))
+
+    doLast {
+        byte[] bytes = inputs.files.singleFile.bytes
+        ByteBuffer elf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (elf.getInt(0) != 0x464c457f || elf.get(4) != 2 || elf.get(5) != 1 ||
+                elf.getShort(18) != 183 || elf.getShort(54) != 56 || elf.getShort(58) != 64
+        ) {
+            throw new GradleException('Expected a little-endian ARM64 ELF64 PhysX library')
+        }
+
+        int programs = Math.toIntExact(elf.getLong(32))
+        int sections = Math.toIntExact(elf.getLong(40))
+        int count = elf.getShort(60)
+        int names = sections + elf.getShort(62) * 64
+        int programsEnd = programs + elf.getShort(56) * 56
+        int end = programsEnd
+        for (int header = programs; header < programsEnd; header += 56) {
+            end = Math.max(end, Math.toIntExact(elf.getLong(header + 8) + elf.getLong(header + 32)))
+        }
+        int kept = 1
+        int lastLink = 0
+        for (int index = 1; index < count; index++) {
+            int header = sections + index * 64
+            if ((elf.getLong(header + 8) & 2L) != 0) {
+                if (index != kept) {
+                    throw new GradleException('Unexpected PhysX runtime section layout')
+                }
+                lastLink = Math.max(lastLink, elf.getInt(header + 40))
+                kept++
+            } else if (elf.getLong(header + 24) < end) {
+                throw new GradleException('PhysX metadata overlaps a program segment')
+            }
+        }
+        if (lastLink >= kept || elf.getInt(names + 4) != 3) {
+            throw new GradleException('Unexpected PhysX section links or string table')
+        }
+
+        int namesOffset = Math.toIntExact(elf.getLong(names + 24))
+        int namesSize = Math.toIntExact(elf.getLong(names + 32))
+        int table = (end + namesSize + 7) & ~7
+        byte[] output = Arrays.copyOf(bytes, table + (kept + 1) * 64)
+        System.arraycopy(bytes, namesOffset, output, end, namesSize)
+        System.arraycopy(bytes, sections, output, table, kept * 64)
+        System.arraycopy(bytes, names, output, table + kept * 64, 64)
+        ByteBuffer stripped = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
+        stripped.putLong(40, table)
+        stripped.putShort(60, (short) (kept + 1))
+        stripped.putShort(62, (short) kept)
+        stripped.putLong(table + kept * 64 + 24, end)
+        outputs.files.singleFile.bytes = output
+    }
 }
 
 def compileAndroidLoader = tasks.register('compileAndroidLoader', JavaCompile) {
@@ -221,7 +284,7 @@ tasks.register('verifyModJars') {
                             'physx/NativeObject.class',
                             'physxandroid/NativeObject.class',
                             'de/fabmax/physxandroid/Loader.class',
-                            'jni/arm64-v8a/libPhysXJniBindings_64.so'
+                            androidPhysxPath
                     ])
                 }
                 if (is_coremod.toBoolean()) {
@@ -370,7 +433,7 @@ shadowJar {
     from(androidPhysxDir.map { zipTree(it.file('classes.jar')) }) {
         include 'physxandroid/**'
     }
-    from(androidPhysxDir) { include 'jni/**' }
+    from(stripAndroidPhysx) { into androidPhysxAbi }
     from compileAndroidLoader
 
     //noinspection GroovyAssignabilityCheck,GroovyAccessibility
