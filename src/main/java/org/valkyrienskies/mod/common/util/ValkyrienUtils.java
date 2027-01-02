@@ -28,6 +28,8 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.eventhandler.Event;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Matrix4dc;
@@ -589,6 +591,7 @@ public final class ValkyrienUtils {
     /**
      * Oaring helper
      * */
+    @SideOnly(Side.CLIENT)
     public static void tryOaringShip(Minecraft minecraft) {
         if (!minecraft.inGameHasFocus || minecraft.currentScreen != null || minecraft.player == null
                 || minecraft.world == null || minecraft.playerController == null
