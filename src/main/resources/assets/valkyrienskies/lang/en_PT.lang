@@ -344,7 +344,12 @@ message.valkyrienskies.assembler.too_large=Yer chosen region be too wide for a v
 message.valkyrienskies.assembler.unloaded=Yer whole chosen region must be loaded before assemblin'.
 
 item.physics_stick.name=Physics Stick
-tooltip.valkyrienskies.physics_stick.usage=Right-click a vessel to drag it about. Sneak-right-click to toggle physics.
+tooltip.valkyrienskies.physics_stick.usage=Right-click to grab or release a vessel. Sneak-right-click to toggle physics.
+tooltip.valkyrienskies.physics_stick.rotation=Hold right-click and move yer mouse left or right for yaw, up or down for pitch.
+tooltip.valkyrienskies.physics_stick.roll=While turning, hold %s and move yer mouse left or right to roll.
+key.valkyrienskies.physics_stick.roll=Physics Stick Roll
+tooltip.valkyrienskies.physics_stick.level=Press %s to right yer selected vessel.
+key.valkyrienskies.physics_stick.level=Physics Stick Level Vessel
 message.valkyrienskies.physics_stick.select_ship=Right-click a vessel to choose it.
 message.valkyrienskies.physics_stick.enabled=Physics be enabled.
 message.valkyrienskies.physics_stick.disabled=Physics be disabled.

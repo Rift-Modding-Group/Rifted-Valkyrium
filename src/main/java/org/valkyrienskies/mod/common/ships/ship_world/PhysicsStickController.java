@@ -4,6 +4,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -29,8 +30,8 @@ public class PhysicsStickController implements IShipForcesInducer {
     public ItemStack stack;
     private final UUID playerId;
     private final Vec3d grabPoint;
-    private final Quaterniondc rotation;
-    private final float grabYaw;
+    private final Quaterniond relativeRotation;
+    public boolean pendingTap;
     private final boolean physicsWasEnabled;
     private final double holdDistance;
     @Nullable
@@ -43,12 +44,11 @@ public class PhysicsStickController implements IShipForcesInducer {
         this.playerId = playerId;
         this.stack = stack;
         this.grabPoint = grabPoint;
-        this.rotation = new Quaterniond(rotation);
-        this.grabYaw = grabYaw;
+        this.relativeRotation = new Quaterniond().rotationY(Math.toRadians(grabYaw)).mul(rotation);
         this.physicsWasEnabled = physicsWasEnabled;
         this.holdDistance = holdDistance;
         this.target = new HoldTarget(
-                target, calculateHoldRotation(rotation, grabYaw, grabYaw), System.nanoTime() + 500_000_000L
+                target, this.holdRotation(grabYaw), System.nanoTime() + 500_000_000L
         );
     }
 
@@ -86,7 +86,7 @@ public class PhysicsStickController implements IShipForcesInducer {
             release(ship);
             return;
         }
-        Quaterniond holdRotation = calculateHoldRotation(controller.rotation, controller.grabYaw, player.rotationYaw);
+        Quaterniond holdRotation = controller.holdRotation(player.rotationYaw);
         controller.target = new HoldTarget(
                 eyes.add(player.getLookVec().scale(controller.holdDistance)), holdRotation,
                 System.nanoTime() + 500_000_000L
@@ -153,21 +153,52 @@ public class PhysicsStickController implements IShipForcesInducer {
         return acceleration.subtract(gravity);
     }
 
-    /**
-     * Levels the ship while preserving its horizontal heading and following the player's yaw.
-     * */
     @NotNull
-    public static Quaterniond calculateHoldRotation(Quaterniondc grabbedRotation, float grabYaw, float yaw) {
-        Vector3d forward = grabbedRotation.transform(new Vector3d(0D, 0D, 1D));
+    public Quaterniond holdRotation(float yaw) {
+        return new Quaterniond().rotationY(-Math.toRadians(yaw)).mul(this.relativeRotation);
+    }
+
+    public static void rotate(EntityPlayer player, float yaw, float pitch, float roll) {
+        if (!Float.isFinite(yaw) || !Float.isFinite(pitch) || !Float.isFinite(roll) || !player.isHandActive()) return;
+        ItemStack stack = player.getActiveItemStack();
+        if (!(stack.getItem() instanceof ItemPhysicsStick) || stack != player.getHeldItem(player.getActiveHand())) return;
+        PhysicsObject ship = ItemPhysicsStick.getSelectedShip(player.world, stack);
+        if (ship == null || !isHolding(player, ship.getUuid())) return;
+
+        PhysicsStickController controller = ship.physicsStickController;
+        controller.pendingTap = false;
+        // Work in the player's horizontal frame so pitch follows the screen's horizontal axis.
+        controller.relativeRotation.rotateLocalY(-Math.toRadians(yaw)).rotateLocalX(-Math.toRadians(pitch));
+        if (roll != 0F) {
+            // Player yaw is already accounted for by holdRotation. Tilt the roll axis with the view.
+            double viewPitch = Math.toRadians(player.rotationPitch);
+            controller.relativeRotation.premul(new Quaterniond().rotationAxis(
+                    Math.toRadians(roll), 0D, -Math.sin(viewPitch), Math.cos(viewPitch)
+            ));
+        }
+        controller.relativeRotation.normalize();
+    }
+
+    public static void level(EntityPlayer player, EnumHand hand) {
+        ItemStack stack = player.getHeldItem(hand);
+        if (!(stack.getItem() instanceof ItemPhysicsStick)) return;
+        PhysicsObject ship = ItemPhysicsStick.getSelectedShip(player.world, stack);
+        if (ship == null || !isHolding(player, ship.getUuid())) return;
+
+        PhysicsStickController controller = ship.physicsStickController;
+        controller.pendingTap = false;
+        Quaterniond rotation = controller.relativeRotation;
+        Vector3d forward = rotation.transform(new Vector3d(0D, 0D, 1D));
         double heading;
         if (forward.x * forward.x + forward.z * forward.z > 1E-12) {
             heading = Math.atan2(forward.x, forward.z);
         }
         else {
-            Vector3d right = grabbedRotation.transform(new Vector3d(1D, 0D, 0D));
+            // Use the right axis to recover heading when the bow points straight up or down.
+            Vector3d right = rotation.transform(new Vector3d(1D, 0D, 0D));
             heading = Math.atan2(-right.z, right.x);
         }
-        return new Quaterniond().rotationY(heading - Math.toRadians((double) yaw - grabYaw));
+        rotation.rotationY(heading);
     }
 
     private record HoldTarget(Vec3d point, Quaterniondc rotation, long expiresAt) {}

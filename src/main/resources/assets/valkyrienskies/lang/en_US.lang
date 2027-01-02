@@ -341,7 +341,12 @@ message.valkyrienskies.assembler.too_large=The selected region exceeds ship stor
 message.valkyrienskies.assembler.unloaded=The selected region must be fully loaded before assembly.
 
 item.physics_stick.name=Physics Stick
-tooltip.valkyrienskies.physics_stick.usage=Right-click a ship to be able to drag it around. Sneak-right-click to toggle physics.
+tooltip.valkyrienskies.physics_stick.usage=Right-click to grab or release a ship. Sneak-right-click to toggle physics.
+tooltip.valkyrienskies.physics_stick.rotation=Hold right-click and move the mouse left or right for yaw, up or down for pitch.
+tooltip.valkyrienskies.physics_stick.roll=While rotating, hold %s and move the mouse left or right to roll.
+key.valkyrienskies.physics_stick.roll=Physics Stick Roll
+tooltip.valkyrienskies.physics_stick.level=Press %s to level the selected ship.
+key.valkyrienskies.physics_stick.level=Physics Stick Level Ship
 message.valkyrienskies.physics_stick.select_ship=Right-click a ship to select it.
 message.valkyrienskies.physics_stick.enabled=Physics enabled.
 message.valkyrienskies.physics_stick.disabled=Physics disabled.

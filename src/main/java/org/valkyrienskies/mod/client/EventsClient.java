@@ -34,7 +34,10 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.lwjgl.opengl.GL11;
+import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.annotation.LegacyContent;
+import org.valkyrienskies.mod.common.item.ItemPhysicsStick;
+import org.valkyrienskies.mod.common.network.MessagePhysicsStickRotation;
 import org.valkyrienskies.mod.common.item.ItemShipAssemblerStick;
 import org.valkyrienskies.mod.client.compat.ShipMinimapRenderer;
 import org.valkyrienskies.mod.client.render.GibsModelRegistry;
@@ -55,13 +58,43 @@ import valkyrienwarfare.api.TransformType;
 import java.util.Optional;
 
 public class EventsClient {
+    public static float stickYaw;
+    public static float stickPitch;
+    public static float stickRoll;
+    private boolean levelTriggered;
     private static double oldXOff;
     private static double oldYOff;
     private static double oldZOff;
 
     @SubscribeEvent
     public void onClientTick(ClientTickEvent event) {
-        final World world = Minecraft.getMinecraft().world;
+        Minecraft minecraft = Minecraft.getMinecraft();
+
+        // Flush all rendered frames before Minecraft processes the use-key release.
+        if (event.phase == Phase.START && (stickYaw != 0f || stickPitch != 0f || stickRoll != 0f)) {
+            if (minecraft.player != null && minecraft.player.getActiveItemStack().getItem() instanceof ItemPhysicsStick) {
+                ValkyrienSkiesMod.physWrapperNetwork.sendToServer(new MessagePhysicsStickRotation(stickYaw, stickPitch, stickRoll));
+            }
+            stickYaw = 0f;
+            stickPitch = 0f;
+            stickRoll = 0f;
+        }
+        if (event.phase == Phase.START) {
+            boolean levelDown = VSKeyHandler.physicsStickLevel.isKeyDown();
+            boolean levelPressed = VSKeyHandler.physicsStickLevel.isPressed();
+            if (!levelDown) this.levelTriggered = false;
+            if ((levelPressed || levelDown && !this.levelTriggered) && minecraft.inGameHasFocus && minecraft.player != null) {
+                for (EnumHand hand : EnumHand.values()) {
+                    ItemStack stack = minecraft.player.getHeldItem(hand);
+                    if (stack.getItem() instanceof ItemPhysicsStick && stack.getSubCompound(ItemPhysicsStick.SELECTION_TAG) != null) {
+                        ValkyrienSkiesMod.physWrapperNetwork.sendToServer(new MessagePhysicsStickRotation(hand));
+                        this.levelTriggered = true;
+                        break;
+                    }
+                }
+            }
+        }
+        World world = minecraft.world;
         // There's no world, so there's nothing to run.
         if (world == null) return;
 

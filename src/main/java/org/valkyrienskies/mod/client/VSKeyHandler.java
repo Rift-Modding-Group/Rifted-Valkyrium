@@ -17,6 +17,12 @@ import org.valkyrienskies.mod.common.network.MessagePlayerStoppedPiloting;
 public class VSKeyHandler {
     private static final String VS_KEYBIND_IDENTIFIER = "Valkyrien Skies";
 
+    //for physics stick
+    public static KeyBinding physicsStickRoll = new KeyBinding("key.valkyrienskies.physics_stick.roll",
+            Keyboard.KEY_LMENU, VS_KEYBIND_IDENTIFIER);
+    public static KeyBinding physicsStickLevel = new KeyBinding("key.valkyrienskies.physics_stick.level",
+            Keyboard.KEY_LCONTROL, VS_KEYBIND_IDENTIFIER);
+
     // Movement Keys
     public static final KeyBinding airshipUp = new KeyBinding("Airship Up", Keyboard.KEY_SPACE,
         VS_KEYBIND_IDENTIFIER);
@@ -33,6 +39,7 @@ public class VSKeyHandler {
     public static final KeyBinding airshipSpriting = new KeyBinding("Airship Sprinting",
         Keyboard.KEY_LCONTROL, VS_KEYBIND_IDENTIFIER);
 
+    //????
     public static final KeyBinding airshipUp_Zepplin = new KeyBinding("Zepplin Airship Up",
         Keyboard.KEY_ADD, VS_KEYBIND_IDENTIFIER);
     public static final KeyBinding airshipForward_Zepplin = new KeyBinding(
@@ -53,6 +60,9 @@ public class VSKeyHandler {
         Keyboard.KEY_LSHIFT, VS_KEYBIND_IDENTIFIER);
 
     static {
+        ClientRegistry.registerKeyBinding(physicsStickRoll);
+        ClientRegistry.registerKeyBinding(physicsStickLevel);
+
         ClientRegistry.registerKeyBinding(airshipUp);
         ClientRegistry.registerKeyBinding(airshipForward);
         ClientRegistry.registerKeyBinding(airshipBackward);

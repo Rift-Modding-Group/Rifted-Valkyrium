@@ -63,6 +63,7 @@ import org.valkyrienskies.mod.common.network.MessageEntityShipMovement;
 import org.valkyrienskies.mod.common.network.MessageShipBedRespawn;
 import org.valkyrienskies.mod.common.network.MessageMalisisChunkBlockRegistrations;
 import org.valkyrienskies.mod.common.network.MessageOarShip;
+import org.valkyrienskies.mod.common.network.MessagePhysicsStickRotation;
 import org.valkyrienskies.mod.common.network.MessagePlayerStoppedPiloting;
 import org.valkyrienskies.mod.common.network.MessageShipParticles;
 import org.valkyrienskies.mod.common.network.MessageStartPiloting;
@@ -254,6 +255,11 @@ public class ValkyrienSkiesMod {
                 MessageShipBedRespawn.Handler.class,
                 MessageShipBedRespawn.class,
                 5, Side.CLIENT
+        );
+        physWrapperNetwork.registerMessage(
+                MessagePhysicsStickRotation.Handler.class,
+                MessagePhysicsStickRotation.class,
+                6, Side.SERVER
         );
 
         controlNetwork = NetworkRegistry.INSTANCE.newSimpleChannel("valkyrien_piloting");

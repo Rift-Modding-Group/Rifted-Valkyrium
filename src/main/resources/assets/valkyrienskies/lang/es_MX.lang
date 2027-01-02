@@ -339,7 +339,12 @@ message.valkyrienskies.assembler.too_large=La región seleccionada excede los l�
 message.valkyrienskies.assembler.unloaded=La región seleccionada debe estar completamente cargada antes de armar la nave.
 
 item.physics_stick.name=Palo de física
-tooltip.valkyrienskies.physics_stick.usage=Haz clic derecho en una nave para arrastrarla. Agáchate y haz clic derecho para activar o desactivar la física.
+tooltip.valkyrienskies.physics_stick.usage=Haz clic derecho para agarrar o soltar una nave. Agáchate y haz clic derecho para activar o desactivar la física.
+tooltip.valkyrienskies.physics_stick.rotation=Mantén pulsado el botón derecho y mueve el ratón a izquierda o derecha para controlar la guiñada, o arriba o abajo para controlar el cabeceo.
+tooltip.valkyrienskies.physics_stick.roll=Mientras giras la nave, mantén pulsado %s y mueve el ratón a la izquierda o a la derecha para controlar el alabeo.
+key.valkyrienskies.physics_stick.roll=Alabeo con el palo de física
+tooltip.valkyrienskies.physics_stick.level=Pulsa %s para nivelar la nave seleccionada.
+key.valkyrienskies.physics_stick.level=Palo de física – Nivelar nave
 message.valkyrienskies.physics_stick.select_ship=Haz clic derecho en una nave para seleccionarla.
 message.valkyrienskies.physics_stick.enabled=Física activada.
 message.valkyrienskies.physics_stick.disabled=Física desactivada.

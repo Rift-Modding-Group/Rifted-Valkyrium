@@ -6,6 +6,8 @@ import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.item.ItemStack;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.EntityRenderer;
@@ -38,6 +40,9 @@ import valkyrienwarfare.api.TransformType;
 import valkyrienwarfare.api.RiftedValkyriumAPI;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNull;
+import org.valkyrienskies.mod.client.EventsClient;
+import org.valkyrienskies.mod.client.VSKeyHandler;
+import org.valkyrienskies.mod.common.item.ItemPhysicsStick;
 import org.valkyrienskies.mod.client.entity_position.EntityRenderStateBackup;
 import org.valkyrienskies.mod.client.render.ShipWaterRenderer;
 import org.valkyrienskies.mod.common.capability.VSCapabilityRegistry;
@@ -525,5 +530,25 @@ public abstract class MixinEntityRenderer {
         d1 = entity.prevPosY + (entity.posY - entity.prevPosY) * partialTicks + eyeVector.y;
         d2 = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * partialTicks + eyeVector.z;
         this.cloudFog = this.mc.renderGlobal.hasCloudFog(d0, d1, d2, partialTicks);
+    }
+
+    @WrapOperation(
+            method = "updateCameraAndRender",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;turn(FF)V")
+    )
+    private void rotateHeldShip(@NotNull EntityPlayerSP player, float yaw, float pitch, @NotNull Operation<Void> turn) {
+        ItemStack stack = player.getActiveItemStack();
+        if (this.mc.gameSettings.keyBindUseItem.isKeyDown() && stack.getItem() instanceof ItemPhysicsStick
+                && stack.getSubCompound(ItemPhysicsStick.SELECTION_TAG) != null) {
+            if (VSKeyHandler.physicsStickRoll.isKeyDown()) {
+                EventsClient.stickRoll += yaw * 0.15f;
+            }
+            else {
+                EventsClient.stickYaw += yaw * 0.15f;
+                EventsClient.stickPitch += pitch * 0.15f;
+            }
+            return;
+        }
+        turn.call(player, yaw, pitch);
     }
 }

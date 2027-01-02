@@ -3,6 +3,7 @@ package org.valkyrienskies.mod.common.item;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -19,6 +20,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.valkyrienskies.mod.client.VSKeyHandler;
 import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsObject;
 import org.valkyrienskies.mod.common.ships.ship_world.PhysicsStickController;
@@ -54,7 +56,15 @@ public class ItemPhysicsStick extends BaseItem {
     @NotNull
     public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
         ItemStack stack = player.getHeldItem(hand);
+        if (!player.isSneaking()) player.setActiveHand(hand);
         if (!world.isRemote) {
+            if (!player.isSneaking()) {
+                PhysicsObject selected = getSelectedShip(world, stack);
+                if (selected != null) {
+                    selected.physicsStickController.pendingTap = true;
+                    return new ActionResult<>(EnumActionResult.SUCCESS, stack);
+                }
+            }
             NBTTagCompound tag = stack.getTagCompound();
             if (tag == null) tag = new NBTTagCompound();
 
@@ -76,15 +86,8 @@ public class ItemPhysicsStick extends BaseItem {
             tag.removeTag("PhysicsSneaking");
             return;
         }
-        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
-        PhysicsObject selected = null;
-        if (selection.hasUniqueId("Ship") && selection.getInteger("Dimension") == world.provider.getDimension()) {
-            selected = ValkyrienUtils.getServerShipManager(world).getPhysObjectFromUUID(selection.getUniqueId("Ship"));
-        }
-        if (selected == null || selected.physicsStickController == null || selected.physicsStickController.stack != stack) {
-            tag.removeTag(SELECTION_TAG);
-            selected = null;
-        }
+        PhysicsObject selected = getSelectedShip(world, stack);
+        if (selected == null) tag.removeTag(SELECTION_TAG);
 
         if (!tag.getBoolean("PhysicsAction")) return;
         boolean sneaking = tag.getBoolean("PhysicsSneaking");
@@ -92,13 +95,9 @@ public class ItemPhysicsStick extends BaseItem {
         tag.removeTag("PhysicsSneaking");
 
         if (selected != null) {
+            if (!sneaking) return;
             PhysicsStickController.release(selected);
-            if (!sneaking) {
-                ValkyrienUtils.playDebugStickSound(player, 0.8f);
-                return;
-            }
         }
-        tag.removeTag(SELECTION_TAG);
 
         Vec3d eyes = player.getPositionEyes(1F);
         Vec3d end = eyes.add(player.getLookVec().scale(REACH));
@@ -136,7 +135,7 @@ public class ItemPhysicsStick extends BaseItem {
         ship.addForceInducer(controller);
         ship.setShipAligningToGrid(false);
         ship.setPhysicsEnabled(true);
-        selection = new NBTTagCompound();
+        NBTTagCompound selection = new NBTTagCompound();
         selection.setUniqueId("Ship", ship.getUuid());
         selection.setInteger("Dimension", world.provider.getDimension());
         tag.setTag(SELECTION_TAG, selection);
@@ -160,5 +159,43 @@ public class ItemPhysicsStick extends BaseItem {
     @SideOnly(Side.CLIENT)
     public void addInformation(ItemStack stack, @Nullable World world, List<String> tooltip, ITooltipFlag flag) {
         tooltip.add(I18n.format("tooltip.valkyrienskies.physics_stick.usage"));
+        tooltip.add(I18n.format("tooltip.valkyrienskies.physics_stick.rotation"));
+        tooltip.add(I18n.format("tooltip.valkyrienskies.physics_stick.roll", VSKeyHandler.physicsStickRoll.getDisplayName()));
+        tooltip.add(I18n.format("tooltip.valkyrienskies.physics_stick.level", VSKeyHandler.physicsStickLevel.getDisplayName()));
+    }
+
+    @Override
+    public int getMaxItemUseDuration(ItemStack stack) {
+        return 72000;
+    }
+
+    @Override
+    public boolean canContinueUsing(ItemStack oldStack, ItemStack newStack) {
+        // Keep the same press active when the server synchronizes the selection tag.
+        return newStack.getItem() == this;
+    }
+
+    @Override
+    public void onPlayerStoppedUsing(ItemStack stack, World world, EntityLivingBase entity, int timeLeft) {
+        if (world.isRemote || !(entity instanceof EntityPlayer player)) return;
+        PhysicsObject selected = getSelectedShip(world, stack);
+        if (selected == null) return;
+        PhysicsStickController controller = selected.physicsStickController;
+        if (controller.pendingTap && this.getMaxItemUseDuration(stack) - timeLeft < 4) {
+            PhysicsStickController.release(selected);
+            ValkyrienUtils.playDebugStickSound(player, 0.8f);
+        }
+        controller.pendingTap = false;
+    }
+
+    @Nullable
+    public static PhysicsObject getSelectedShip(World world, ItemStack stack) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) return null;
+        NBTTagCompound selection = tag.getCompoundTag(SELECTION_TAG);
+        if (!selection.hasUniqueId("Ship") || selection.getInteger("Dimension") != world.provider.getDimension()) return null;
+        PhysicsObject ship = ValkyrienUtils.getServerShipManager(world).getPhysObjectFromUUID(selection.getUniqueId("Ship"));
+        if (ship == null || ship.physicsStickController == null || ship.physicsStickController.stack != stack) return null;
+        return ship;
     }
 }

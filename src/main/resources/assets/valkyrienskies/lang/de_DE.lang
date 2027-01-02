@@ -344,7 +344,12 @@ message.valkyrienskies.assembler.too_large=Der ausgewählte Bereich überschreit
 message.valkyrienskies.assembler.unloaded=Der ausgewählte Bereich muss vor dem Zusammenbau vollständig geladen sein.
 
 item.physics_stick.name=Physikstab
-tooltip.valkyrienskies.physics_stick.usage=Rechtsklicke auf ein Schiff, um es zu bewegen. Schleiche und rechtsklicke, um die Physik umzuschalten.
+tooltip.valkyrienskies.physics_stick.usage=Rechtsklicke, um ein Schiff zu greifen oder loszulassen. Schleiche und rechtsklicke, um die Physik umzuschalten.
+tooltip.valkyrienskies.physics_stick.rotation=Halte die rechte Maustaste gedrückt. Bewege die Maus zum Gieren nach links oder rechts und zum Nicken nach oben oder unten.
+tooltip.valkyrienskies.physics_stick.roll=Halte beim Drehen %s gedrückt und bewege die Maus nach links oder rechts, um das Schiff zu rollen.
+key.valkyrienskies.physics_stick.roll=Physikstab – Rollen
+tooltip.valkyrienskies.physics_stick.level=Drücke %s, um das ausgewählte Schiff waagerecht auszurichten.
+key.valkyrienskies.physics_stick.level=Physikstab – Schiff ausrichten
 message.valkyrienskies.physics_stick.select_ship=Rechtsklicke auf ein Schiff, um es auszuwählen.
 message.valkyrienskies.physics_stick.enabled=Physik aktiviert.
 message.valkyrienskies.physics_stick.disabled=Physik deaktiviert.

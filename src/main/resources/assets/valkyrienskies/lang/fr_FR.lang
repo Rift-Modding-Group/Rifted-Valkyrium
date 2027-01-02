@@ -343,7 +343,12 @@ message.valkyrienskies.assembler.too_large=La région sélectionnée dépasse le
 message.valkyrienskies.assembler.unloaded=La région sélectionnée doit être entièrement chargée avant l’assemblage.
 
 item.physics_stick.name=Bâton de physique
-tooltip.valkyrienskies.physics_stick.usage=Faites un clic droit sur un navire pour le déplacer. Accroupissez-vous et faites un clic droit pour activer ou désactiver la physique.
+tooltip.valkyrienskies.physics_stick.usage=Clic droit pour saisir ou lâcher un navire. Accroupissez-vous et faites un clic droit pour activer ou désactiver la physique.
+tooltip.valkyrienskies.physics_stick.rotation=Maintenez le clic droit et déplacez la souris horizontalement pour le lacet ou verticalement pour le tangage.
+tooltip.valkyrienskies.physics_stick.roll=Pendant la rotation, maintenez %s et déplacez la souris à gauche ou à droite pour contrôler le roulis.
+key.valkyrienskies.physics_stick.roll=Bâton de physique – Roulis
+tooltip.valkyrienskies.physics_stick.level=Appuyez sur %s pour remettre le navire sélectionné à plat.
+key.valkyrienskies.physics_stick.level=Bâton de physique – Remettre à plat
 message.valkyrienskies.physics_stick.select_ship=Faites un clic droit sur un navire pour le sélectionner.
 message.valkyrienskies.physics_stick.enabled=Physique activée.
 message.valkyrienskies.physics_stick.disabled=Physique désactivée.

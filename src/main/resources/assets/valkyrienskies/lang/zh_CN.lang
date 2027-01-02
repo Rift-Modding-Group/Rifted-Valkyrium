@@ -344,7 +344,12 @@ message.valkyrienskies.assembler.too_large=所选区域超出舰船存储限制�
 message.valkyrienskies.assembler.unloaded=组装前必须完全加载所选区域。
 
 item.physics_stick.name=物理棒
-tooltip.valkyrienskies.physics_stick.usage=右键点击舰船以拖动。潜行时右键点击可切换物理模拟。
+tooltip.valkyrienskies.physics_stick.usage=右键抓取或松开舰船。潜行时右键点击可切换物理模拟。
+tooltip.valkyrienskies.physics_stick.rotation=按住右键，左右移动鼠标控制偏航，上下移动控制俯仰。
+tooltip.valkyrienskies.physics_stick.roll=旋转时按住 %s 并左右移动鼠标可使舰船横滚。
+key.valkyrienskies.physics_stick.roll=物理棒横滚
+tooltip.valkyrienskies.physics_stick.level=按 %s 调平选中的舰船。
+key.valkyrienskies.physics_stick.level=物理棒调平舰船
 message.valkyrienskies.physics_stick.select_ship=右键点击舰船以选择。
 message.valkyrienskies.physics_stick.enabled=已启用物理模拟。
 message.valkyrienskies.physics_stick.disabled=已禁用物理模拟。
