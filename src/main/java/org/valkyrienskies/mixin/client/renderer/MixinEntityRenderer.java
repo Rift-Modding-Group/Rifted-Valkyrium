@@ -534,7 +534,15 @@ public abstract class MixinEntityRenderer {
 
     @WrapOperation(
             method = "updateCameraAndRender",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;turn(FF)V")
+            at = {
+                    //for 0.7.14
+                    @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;turn(FF)V"),
+                    //and newer clrm versions
+                    @At(
+                            value = "INVOKE", remap = false,
+                            target = "Lcom/cleanroommc/client/input/InputHooks;onMouseTurn(Lnet/minecraft/client/entity/EntityPlayerSP;FF)V"
+                    )
+            }
     )
     private void rotateHeldShip(@NotNull EntityPlayerSP player, float yaw, float pitch, @NotNull Operation<Void> turn) {
         ItemStack stack = player.getActiveItemStack();
